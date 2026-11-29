@@ -1356,11 +1356,15 @@
                 <div><small>Target commit</small><h3 id="zo-deploy-sha">—</h3></div>
                 <div><small>Duration</small><h3 id="zo-deploy-duration">—</h3></div>
             </div>
-            <h3>Commit history</h3>
+            <h3>Latest commit</h3>
+            <div id="zo-deploy-latest" style="padding:16px;background:#111827;color:#fff;border-radius:8px;white-space:pre-wrap;overflow-wrap:anywhere">—</div>
+            <h3 style="margin-top:18px">Commit history</h3>
             <p id="zo-deploy-warning" style="font-size:12px;color:#697c97"></p>
             <pre id="zo-deploy-commits" style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:300px;overflow:auto;background:#111827;color:#e5e7eb;padding:16px;border-radius:8px">No commit information.</pre>
             <h3>Changed files</h3>
             <pre id="zo-deploy-files" style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:250px;overflow:auto;background:#f1f5f9;padding:16px;border-radius:8px">No file comparison.</pre>
+            <h3>HTTPS verification</h3>
+            <div id="zo-deploy-tls" style="white-space:pre-wrap;margin:12px 0"></div>
             <h3>Deployment stages</h3>
             <div id="zo-deploy-stages" style="font-size:13px;margin:12px 0"></div>
             <h3>Deployment activity console</h3>
@@ -1385,6 +1389,9 @@
                     const meta = run?.metadata || {};
                     field('branch').textContent = meta.branch || @json($website->repository_branch ?: 'main');
                     field('sha').textContent = run?.commit?.slice(0,12) || '—';
+                    const latest = meta.latest_commit || (meta.commits || []).find(c => c.sha === run?.commit);
+                    field('latest').textContent = latest ? `${latest.message}\n${latest.sha.slice(0,12)} · ${latest.author} · ${latest.date}` : 'Commit message unavailable; deploy again to collect metadata.';
+                    field('tls').textContent = (meta.tls_checks || []).map(c => `${c.domain} — ${c.ok ? 'Verified from VPS' : 'HTTPS check failed'}`).join('\n') || 'No HTTPS verification recorded.';
                     field('duration').textContent = run?.duration == null ? '—' : `${run.duration}s`;
                     field('warning').textContent = [meta.warning, meta.limited ? 'Results capped.' : null].filter(Boolean).join(' ');
                     field('commits').textContent = (meta.commits || []).map(c => `${c.sha.slice(0,8)}  ${c.message}\n  ${c.author} · ${c.date}`).join('\n\n') || 'No commit information.';

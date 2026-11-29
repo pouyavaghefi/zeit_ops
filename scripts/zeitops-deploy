@@ -259,6 +259,10 @@ STAGE='apache'
 printf 'ZEITOPS_STAGE: %s\n' "$STAGE"
 [[ ! -L "$VHOST" && ! -L "${VHOST}.bak" && ! -L "${VHOST}.tmp" ]] || fail 'Refusing linked Apache config path.'
 a2enmod rewrite proxy proxy_fcgi setenvif headers >&3 2>&3
+if [[ -f "$VHOST" ]]; then
+    [[ -f "/etc/zeitops/sites/${SITE_ID}.domain" && "$(cat "/etc/zeitops/sites/${SITE_ID}.domain")" == "$DOMAIN" ]] || fail 'Existing virtual host does not match site manifest; inspect manually.'
+    log 'Preserving existing Apache configuration and TLS redirects'
+else
 cat > "${VHOST}.tmp" <<EOF
 <VirtualHost *:80>
     ServerName ${DOMAIN}
@@ -278,9 +282,9 @@ EOF
 chown root:root "${VHOST}.tmp"; chmod 644 "${VHOST}.tmp"
 [[ ! -f "$VHOST" ]] || cp "$VHOST" "${VHOST}.bak"
 mv -f "${VHOST}.tmp" "$VHOST"
+fi
 a2ensite "zeitops-${SITE_ID}.conf" >&3 2>&3
 if ! apache2ctl configtest >&3 2>&3; then
-   [[ ! -f "${VHOST}.bak" ]] || mv "${VHOST}.bak" "$VHOST"
    fail 'Apache configuration failed validation.'
 fi
 
@@ -323,7 +327,10 @@ while read -r ipaddr; do
     if grep -qxF "$ipaddr" <<< "$LOCAL_IPS"; then DNS_OK=true; break; fi
 done <<< "$RESOLVED_IPS"
 
-if [[ "$DNS_OK" == true ]] && command -v certbot >/dev/null 2>&1; then
+if curl -fsS -o /dev/null --max-time 25 --resolve "${DOMAIN}:443:127.0.0.1" "https://${DOMAIN}/"; then
+    log 'Existing TLS certificate is valid; skipping Certbot changes'
+    printf 'ZEITOPS_PUBLIC_HTTPS_READY\n'
+elif [[ "$DNS_OK" == true ]] && command -v certbot >/dev/null 2>&1; then
     if certbot --apache --non-interactive --agree-tos --register-unsafely-without-email \
         --redirect -d "$DOMAIN" >&3 2>&3; then
         if curl -fsS -o /dev/null --max-time 25 --resolve "${DOMAIN}:443:127.0.0.1" "https://${DOMAIN}/"; then

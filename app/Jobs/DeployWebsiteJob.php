@@ -48,6 +48,8 @@ final class DeployWebsiteJob implements ShouldQueue
         $website = Website::findOrFail($this->websiteId);
         $serverId = (string) $website->server_id;
         $run = $this->deploymentId ? WebsiteDeployment::where('website_id', $website->id)->findOrFail($this->deploymentId) : null;
+        // Legacy untracked provisioning jobs must not publish code.
+        if (!$run) { return; }
         if ($run && in_array($run->status, ['completed', 'failed'], true)) {
             return;
         }
@@ -55,6 +57,7 @@ final class DeployWebsiteJob implements ShouldQueue
             $run->update(['status' => 'running', 'stage' => 'validation', 'started_at' => now()]);
         }
         $previousStatus = (string) $website->status;
+        $this->event($run, 'validation', 'Validating deployment configuration.');
         $website->update(['status' => 'deploying']);
 
         try {
@@ -76,7 +79,7 @@ final class DeployWebsiteJob implements ShouldQueue
                 'branch' => $branch, 'domain' => $domain,
             ]);
 
-            $run?->update(['stage' => 'connecting']);
+            $this->event($run, 'connecting', 'Connecting to the registered VPS.');
             $ssh = $servers->connect($serverId, (int) $website->user_id);
             if ($servers->execute($ssh, 'id -un', 30) !== 'zeitops') {
                 throw new RuntimeException('Remote SSH identity is not the ZeitOps management account.');
@@ -92,26 +95,56 @@ final class DeployWebsiteJob implements ShouldQueue
                 throw new RuntimeException('Repository branch did not resolve to an expected commit.');
             }
             $commit = $m[1];
-            $run?->update(['commit_sha' => $commit, 'stage' => 'deploying-on-vps']);
+            $run->update(['commit_sha' => $commit]);
+            $this->event($run, 'repository', 'Resolved target commit ' . substr($commit, 0, 12));
+            $previous = WebsiteDeployment::where('website_id', $website->id)
+                ->where('status', 'completed')->whereNotNull('commit_sha')->latest('id')->value('commit_sha');
+            try {
+                $run->update(['metadata' => app(\App\Services\Provisioning\DeploymentGitMetadata::class)
+                    ->collect($servers, $ssh, $url, $branch, $commit, $previous)]);
+            } catch (Throwable $metadataError) {
+                $run->update(['metadata' => ['branch' => $branch, 'warning' => 'Git details unavailable; deployment can continue.']]);
+            }
+            $this->event($run, 'deploying-on-vps', 'Running release helper on VPS.');
 
             // The root-owned helper rejects invalid args, never executes app code as root,
             // and uses an OS identity dedicated to this website.
             $args = [(string) $website->id, $domain, $url, $branch, $commit, $run?->run_migrations ? 'run' : 'skip'];
             $command = 'sudo -n ' . self::HELPER . ' ' .
                 implode(' ', array_map('escapeshellarg', $args));
-            $result = trim($servers->execute($ssh, $command, 3300));
+            $result = $servers->executeDeployment($ssh, $command, function (string $stage) use ($run): void {
+                $this->event($run, $stage, 'VPS stage: ' . $stage);
+            });
 
             if (!str_contains($result, 'ZEITOPS_RELEASE_READY')) {
                 throw new RuntimeException('The deployment helper did not confirm release activation.');
             }
 
             $publicHttpsReady = str_contains($result, 'ZEITOPS_PUBLIC_HTTPS_READY');
+            // Check every active hostname using normal DNS and certificate validation.
+            // No insecure TLS option and no redirects: check the hostname itself.
+            $tlsChecks = [];
+            $domains = $website->domains()->where('status', 'active')->pluck('domain')->prepend($domain)->unique();
+            foreach ($domains as $hostname) {
+                try {
+                    $hostname = $this->domain((string) $hostname);
+                    $code = $servers->execute($ssh, 'curl -sS -o /dev/null --connect-timeout 8 --max-time 15 -w '.escapeshellarg('%{http_code}').' '.escapeshellarg('https://'.$hostname.'/'), 25);
+                    $ok = preg_match('/^[23][0-9]{2}$/D', $code) === 1;
+                } catch (Throwable $e) {
+                    $ok = false;
+                }
+                $tlsChecks[] = ['domain' => $hostname, 'ok' => $ok];
+                $publicHttpsReady = $publicHttpsReady && $ok;
+                $this->event($run, 'verification', $hostname . ($ok ? ': HTTPS verified from VPS.' : ': HTTPS verification failed from VPS.'));
+            }
+            $run->update(['metadata' => array_merge($run->metadata ?? [], ['tls_checks' => $tlsChecks])]);
             $website->update([
                 'status' => $publicHttpsReady ? 'active' : 'deployed',
                 'last_deployed_at' => now(),
             ]);
 
-            $run?->update(['status' => 'completed', 'stage' => $publicHttpsReady ? 'https-ready' : 'http-ready', 'finished_at' => now(), 'error' => null]);
+            $this->event($run, 'verification', $publicHttpsReady ? 'Helper confirmed release activation and HTTPS.' : 'Helper confirmed release activation (HTTP).');
+            $run?->update(['status' => 'completed', 'stage' => $publicHttpsReady ? 'https-ready' : 'https-check-required', 'finished_at' => now(), 'error' => null]);
 
             Log::channel('provisioning')->info('Website release deployed', [
                 'website_id' => $website->id, 'domain' => $domain,
@@ -122,6 +155,7 @@ final class DeployWebsiteJob implements ShouldQueue
             // A failed redeploy can restore an existing healthy release on the VPS.
             // Preserve its last known panel status; mark the attempt failed separately.
             $website->update(['status' => in_array($previousStatus, ['active', 'deployed'], true) ? $previousStatus : 'failed']);
+            $this->event($run, 'failed', 'Deployment failed. See error and VPS logs.');
             $run?->update(['status' => 'failed', 'stage' => 'failed', 'error' => $e instanceof RuntimeException ? $this->safeError($e->getMessage()) : 'Unexpected deployment failure. Check the VPS deployment log.', 'finished_at' => now()]);
             Log::channel('provisioning')->error('Website deployment failed', [
                 'website_id' => $website->id, 'server_id' => $serverId,
@@ -131,6 +165,13 @@ final class DeployWebsiteJob implements ShouldQueue
             ]);
             throw $e;
         }
+    }
+
+    private function event(WebsiteDeployment $run, string $stage, string $message): void
+    {
+        $events = $run->events ?? [];
+        $events[] = ['at' => now()->toIso8601String(), 'stage' => $stage, 'message' => $message];
+        $run->update(['stage' => $stage, 'events' => $events]);
     }
 
     private function safeError(string $message): string
