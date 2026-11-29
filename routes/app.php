@@ -16,6 +16,7 @@ use App\Http\Controllers\Panel\WebsiteUptimeController;
 use App\Http\Controllers\Panel\ProfileSettingsController;
 use App\Http\Controllers\Panel\ServerBootstrapController;
 use App\Http\Controllers\Panel\ServerFirewallController;
+use App\Http\Controllers\Panel\ServerSystemMonitorController;
 
 /*
 |--------------------------------------------------------------------------
@@ -82,6 +83,15 @@ Route::prefix('panel')
             Route::delete('/servers/{serverId}/firewall/{rule}', [ServerFirewallController::class, 'destroy'])
                 ->whereUuid('serverId')->whereNumber('rule')->middleware('throttle:4,10')->name('servers.firewall.destroy');
         });
+
+        Route::get('/system-monitor', [ServerSystemMonitorController::class, 'select'])
+            ->name('servers.system-monitor.select');
+        Route::get('/servers/{serverId}/system-monitor', [ServerSystemMonitorController::class, 'index'])
+            ->whereUuid('serverId')->name('servers.system-monitor.index');
+        Route::post('/servers/{serverId}/system-monitor/refresh', [ServerSystemMonitorController::class, 'refresh'])
+            ->whereUuid('serverId')->middleware(['active.membership', 'throttle:6,1'])
+            ->name('servers.system-monitor.refresh');
+
 
         /*
         |--------------------------------------------------------------------------

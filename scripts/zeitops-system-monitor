@@ -1,0 +1,94 @@
+#!/usr/bin/env python3
+"""Read-only bounded system snapshot. Emits one JSON object; no secrets."""
+import json
+import os
+import subprocess
+import time
+
+
+def cpu_times():
+    with open('/proc/stat', encoding='ascii') as handle:
+        fields = handle.readline().split()[1:]
+    values = [int(x) for x in fields]
+    idle = values[3] + (values[4] if len(values) > 4 else 0)
+    return sum(values), idle
+
+
+def cpu_percent():
+    total_a, idle_a = cpu_times()
+    time.sleep(0.20)
+    total_b, idle_b = cpu_times()
+    total = max(1, total_b-total_a)
+    return round(max(0.0, min(100.0, 100.0*(1-(idle_b-idle_a)/total))), 1)
+
+
+def memory():
+    data = {}
+    with open('/proc/meminfo', encoding='ascii') as handle:
+        for line in handle:
+            name, number, *_ = line.replace(':', '').split()
+            if name in ('MemTotal', 'MemAvailable'):
+                data[name] = int(number) * 1024
+    total = data.get('MemTotal', 0)
+    available = data.get('MemAvailable', 0)
+    return total, max(0, total-available)
+
+
+def disk():
+    stat = os.statvfs('/')
+    total = stat.f_blocks * stat.f_frsize
+    used = (stat.f_blocks - stat.f_bfree) * stat.f_frsize
+    return total, max(0, used)
+
+
+def network():
+    received = transmitted = 0
+    with open('/proc/net/dev', encoding='ascii') as handle:
+        for line in handle.readlines()[2:]:
+            name, rest = line.split(':', 1)
+            if name.strip() == 'lo':
+                continue
+            values = rest.split()
+            received += int(values[0])
+            transmitted += int(values[8])
+    return received, transmitted
+
+
+def service_status(service):
+    try:
+        result = subprocess.run(
+            ['/usr/bin/systemctl', 'is-active', service],
+            capture_output=True, text=True, timeout=3, check=False
+        )
+        output = result.stdout.strip()
+        return output if output in ('active', 'inactive', 'failed', 'activating', 'deactivating') else 'unknown'
+    except (OSError, subprocess.TimeoutExpired):
+        return 'unknown'
+
+
+def main():
+    total_mem, used_mem = memory()
+    total_disk, used_disk = disk()
+    rx, tx = network()
+    with open('/proc/uptime', encoding='ascii') as handle:
+        uptime_seconds = int(float(handle.readline().split()[0]))
+    result = {
+        'schema_version': 1,
+        'cpu_percent': cpu_percent(),
+        'memory_total_bytes': total_mem,
+        'memory_used_bytes': used_mem,
+        'disk_total_bytes': total_disk,
+        'disk_used_bytes': used_disk,
+        'uptime_seconds': uptime_seconds,
+        'load_1': round(os.getloadavg()[0], 2),
+        'net_received_bytes': rx,
+        'net_sent_bytes': tx,
+        'services': {name: service_status(name) for name in (
+            'ssh', 'apache2', 'nginx', 'mysql', 'mariadb', 'php8.3-fpm', 'docker'
+        )},
+    }
+    print(json.dumps(result, separators=(',', ':'), allow_nan=False))
+
+
+if __name__ == '__main__':
+    main()
