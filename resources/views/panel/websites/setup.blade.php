@@ -1351,7 +1351,23 @@
             <button id="zo-deploy-start" type="button" class="zo-provision-button" style="display:inline-block" @if(!$serverConnected) disabled @endif>Deploy website</button>
             <p id="zo-deploy-state" role="status" aria-live="polite" style="margin:14px 0;color:#516782">Checking deployment history…</p>
             <div id="zo-deploy-error" role="alert" style="color:#ab253c;margin:8px 0"></div>
-            <h3 style="font-size:15px;margin-top:18px">Recent deployments</h3>
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;margin:18px 0">
+                <div><small>Branch</small><h3 id="zo-deploy-branch">—</h3></div>
+                <div><small>Target commit</small><h3 id="zo-deploy-sha">—</h3></div>
+                <div><small>Duration</small><h3 id="zo-deploy-duration">—</h3></div>
+            </div>
+            <h3>Commit history</h3>
+            <p id="zo-deploy-warning" style="font-size:12px;color:#697c97"></p>
+            <pre id="zo-deploy-commits" style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:300px;overflow:auto;background:#111827;color:#e5e7eb;padding:16px;border-radius:8px">No commit information.</pre>
+            <h3>Changed files</h3>
+            <pre id="zo-deploy-files" style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:250px;overflow:auto;background:#f1f5f9;padding:16px;border-radius:8px">No file comparison.</pre>
+            <h3>Deployment stages</h3>
+            <div id="zo-deploy-stages" style="font-size:13px;margin:12px 0"></div>
+            <h3>Deployment activity console</h3>
+            <p style="font-size:12px;color:#697c97">Live stage updates (polled every 6 seconds). Raw SSH output remains on the VPS.</p>
+            <pre id="zo-deploy-console" style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:320px;overflow:auto;background:#0b1220;color:#a7f3d0;padding:16px;border-radius:8px">Waiting for deployment.</pre>
+            <button type="button" id="zo-deploy-download" class="zo-provision-button">Export activity</button>
+            <h3 style="font-size:15px;margin-top:18px">Recent deployments (select to inspect)</h3>
             <div id="zo-deploy-history" style="font-size:13px;color:#516782">No deployment history yet.</div>
         </section>
         <script>
@@ -1363,12 +1379,35 @@
                 const migrate = document.getElementById('zo-deploy-migrate');
                 const statusUrl = @json(route('panel.websites.deploy.status', $website->id));
                 const startUrl = @json(route('panel.websites.deploy.start', $website->id));
-                let busy = false;
+                let busy = false, posting = false, refreshing = false, selected = null, runs = [];
+                const field = name => document.getElementById('zo-deploy-' + name);
+                function render(run) {
+                    const meta = run?.metadata || {};
+                    field('branch').textContent = meta.branch || @json($website->repository_branch ?: 'main');
+                    field('sha').textContent = run?.commit?.slice(0,12) || '—';
+                    field('duration').textContent = run?.duration == null ? '—' : `${run.duration}s`;
+                    field('warning').textContent = [meta.warning, meta.limited ? 'Results capped.' : null].filter(Boolean).join(' ');
+                    field('commits').textContent = (meta.commits || []).map(c => `${c.sha.slice(0,8)}  ${c.message}\n  ${c.author} · ${c.date}`).join('\n\n') || 'No commit information.';
+                    field('files').textContent = (meta.files || []).map(f => `${f.status}  ${f.path}`).join('\n') || (meta.mode === 'comparison' ? 'No changed files.' : 'No file comparison.');
+                    const events = run?.events || [];
+                    const stageList = field('stages'); stageList.replaceChildren();
+                    events.forEach((event, i) => {
+                        const item = document.createElement('div'); item.style.cssText = 'padding:6px;border-bottom:1px solid #e8edf5';
+                        const end = events[i+1]?.at || run?.finished_at;
+                        const duration = end ? ` · ${Math.max(0, Math.round((Date.parse(end)-Date.parse(event.at))/1000))}s` : '';
+                        item.textContent = `${event.stage}${duration}`; stageList.appendChild(item);
+                    });
+                    field('console').textContent = (run?.events || []).map(e => `[${e.at}] ${e.stage}: ${e.message}`).concat(run?.error ? ['ERROR: ' + run.error] : []).join('\n') || 'Waiting for deployment.';
+                }
+                field('download').addEventListener('click', () => {
+                    const url = URL.createObjectURL(new Blob([field('console').textContent], {type:'text/plain'}));
+                    const a = document.createElement('a'); a.href = url; a.download = 'zeitops-deployment-activity.txt'; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+                });
                 function row(run) {
                     const line = document.createElement('div');
                     line.style.cssText = 'padding:9px 0;border-bottom:1px solid #e8edf5';
                     const text = `#${run.id} · ${run.status} · ${run.stage}${run.commit ? ' · '+run.commit.slice(0,8) : ''}${run.run_migrations ? ' · migrations' : ''}`;
-                    line.textContent = text;
+                    const link = document.createElement('button'); link.type = 'button'; link.textContent = text; link.style.cssText = 'background:none;border:0;color:#2563eb;cursor:pointer;text-align:left'; link.addEventListener('click', () => { selected = run.id; render(run); }); line.appendChild(link);
                     if (run.error) {
                         const detail = document.createElement('div');
                         detail.style.color = '#ab253c';
@@ -1378,22 +1417,26 @@
                     return line;
                 }
                 async function refresh() {
+                    if (refreshing || posting) return;
+                    refreshing = true;
                     try {
                         const res = await fetch(statusUrl, {credentials: 'same-origin', headers:{Accept:'application/json'}});
                         if (!res.ok) throw new Error('Unable to fetch deployment status.');
                         const data = await res.json();
                         const latest = data.latest;
                         busy = !!latest && ['queued','running'].includes(latest.status);
-                        start.disabled = busy || !@json($serverConnected);
+                        start.disabled = posting || busy || !@json($serverConnected);
                         state.textContent = latest ? `Latest: ${latest.status} (${latest.stage})` : 'No deployment attempts yet.';
                         history.replaceChildren();
-                        (data.history || []).forEach(item => history.appendChild(row(item)));
-                    } catch (e) { error.textContent = e.message; }
+                        runs = data.history || [];
+                        runs.forEach(item => history.appendChild(row(item)));
+                        render(runs.find(r => r.id === selected) || latest);
+                    } catch (e) { error.textContent = e.message; } finally { refreshing = false; }
                 }
                 start.addEventListener('click', async () => {
-                    if (busy) return;
+                    if (busy || posting || refreshing) return;
                     if (migrate.checked && !confirm('Database migrations can change existing data. Have you reviewed the migrations and backed up your database?')) return;
-                    start.disabled = true;
+                    posting = true; start.disabled = true;
                     error.textContent = '';
                     try {
                         const res = await fetch(startUrl, {
@@ -1404,8 +1447,8 @@
                         const payload = await res.json();
                         if (!res.ok) throw new Error(payload.message || 'Unable to queue deployment.');
                         state.textContent = 'Deployment queued.';
-                        await refresh();
-                    } catch (e) { error.textContent = e.message; start.disabled = false; }
+                        selected = null; busy = true;
+                    } catch (e) { error.textContent = e.message; } finally { posting = false; start.disabled = busy || !@json($serverConnected); await refresh(); }
                 });
                 refresh();
                 setInterval(refresh, 6000);

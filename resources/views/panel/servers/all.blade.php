@@ -553,6 +553,57 @@
                 text-align: center;
             }
         }
+        /* Prominent management action, responsive within the panel */
+        .zo-server-list { container-type: inline-size; }
+        .zo-server-item {
+            grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr) minmax(0, 1fr) minmax(190px, auto);
+        }
+        .zo-server-actions {
+            display: flex;
+            flex-direction: column;
+            align-items: stretch;
+            justify-content: center;
+            gap: 7px;
+            min-width: 0;
+        }
+        .zo-manage-btn {
+            width: 100%;
+            min-height: 46px;
+            box-sizing: border-box;
+            background: #1269fa;
+            color: #fff;
+            border: 1px solid #1269fa;
+            box-shadow: 0 3px 8px rgba(18, 105, 250, .19);
+        }
+        .zo-manage-btn:hover, .zo-manage-btn:focus {
+            color: #fff;
+            background: #0758df;
+            text-decoration: none;
+        }
+        .zo-manage-btn:focus-visible {
+            outline: 3px solid #92b5ff;
+            outline-offset: 3px;
+        }
+        .zo-manage-arrow { margin-left: auto; }
+        .zo-manage-hint {
+            font-size: 11px;
+            color: #62728c;
+            text-align: center;
+        }
+        .zo-server-name-link { text-decoration: underline; text-underline-offset: 3px; }
+        .zo-server-meta, .zo-time-value, .zo-time-secondary { overflow-wrap: anywhere; }
+        @media (max-width: 1350px) {
+            .zo-server-item { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        }
+        @container (max-width: 900px) {
+            .zo-server-item { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        }
+        @media (max-width: 575px) {
+            .zo-server-item { grid-template-columns: minmax(0, 1fr); }
+        }
+        @container (max-width: 520px) {
+            .zo-server-item { grid-template-columns: minmax(0, 1fr); }
+        }
     </style>
 
     <div class="zo-servers-page">
@@ -708,7 +759,7 @@
                                                     'serverId' => $server['id']
                                                 ]) }}"
                                             class="zo-server-name-link"
-                                            >
+                                        >
                                             {{ $server['name'] }}
                                             <i class="fas fa-arrow-right"></i>
                                         </a>
@@ -788,23 +839,17 @@
 
                             </div>
 
-                            {{-- MANAGEMENT --}}
+                            {{-- SERVER MANAGEMENT --}}
                             <div class="zo-server-actions">
-                                {{-- MANAGEMENT --}}
-                                {{-- SERVER MANAGEMENT --}}
-                                <div class="zo-server-actions">
-
-                                    <a
-                                        href="{{ route('panel.servers.manage', [
-                                                'serverId' => $server['id']
-                                            ]) }}" class="zo-btn zo-btn-outline"
-                                        >
-                                        <i class="fas fa-cog"></i>
-                                        Manage Server
-                                        <i class="fas fa-arrow-right"></i>
-                                    </a>
-
-                                </div>
+                                <a href="{{ route('panel.servers.manage', ['serverId' => $server['id']]) }}"
+                                   class="zo-btn zo-manage-btn"
+                                   aria-label="Manage server {{ $server['name'] }}">
+                                    <i class="fas fa-cog" aria-hidden="true"></i>
+                                    <span>Manage Server</span>
+                                    <i class="fas fa-arrow-right zo-manage-arrow" aria-hidden="true"></i>
+                                </a>
+                                <span class="zo-manage-hint">Settings &amp; server operations</span>
+                            </div>
 
                             {{-- LAST ERROR --}}
                             @if(
@@ -858,6 +903,4 @@
         </section>
 
     </div>
-
 @endsection
-

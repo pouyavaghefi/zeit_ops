@@ -40,7 +40,13 @@ final class WebsiteDeploymentController extends Controller
         });
         [$shouldDispatch, $deployment] = $run;
         if ($shouldDispatch) {
-            DeployWebsiteJob::dispatch($site->id, $deployment->id);
+            try {
+                DeployWebsiteJob::dispatch($site->id, $deployment->id);
+            } catch (\Throwable $e) {
+                $deployment->update(['status' => 'failed', 'stage' => 'failed', 'error' => 'Unable to enqueue deployment.', 'finished_at' => now()]);
+                report($e);
+                return response()->json(['message' => 'Unable to enqueue deployment.'], 503);
+            }
         }
         return response()->json($this->payload($deployment->fresh()), $shouldDispatch ? 202 : 200);
     }
@@ -64,6 +70,9 @@ final class WebsiteDeploymentController extends Controller
             'run_migrations' => $run->run_migrations,
             'commit' => $run->commit_sha,
             'error' => $run->error,
+            'metadata' => $run->metadata,
+            'events' => $run->events ?? [],
+            'duration' => $run->started_at ? (int) $run->started_at->diffInSeconds($run->finished_at ?? now(), true) : null,
             'started_at' => $run->started_at?->toIso8601String(),
             'finished_at' => $run->finished_at?->toIso8601String(),
         ];
