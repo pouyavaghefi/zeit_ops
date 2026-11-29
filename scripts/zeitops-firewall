@@ -1,0 +1,136 @@
+#!/usr/bin/env python3
+"""Restricted UFW inspection and tagged allow-rule management for ZeitOps.
+
+This helper is invoked through the already verified `zeitops` management SSH session.
+It must be installed as root-owned and never edited by that user.
+"""
+import fcntl
+import json
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+RULE_DIR = Path('/etc/zeitops/firewall-rules')
+LOCK = '/run/lock/zeitops-firewall.lock'
+UFW = '/usr/sbin/ufw'
+TAG_PREFIX = 'zeitops-fw-'
+
+
+def fail(message):
+    print(message, file=sys.stderr)
+    sys.exit(1)
+
+
+def call(args, timeout=20):
+    p = subprocess.run(args, text=True, capture_output=True, timeout=timeout,
+                       env={'PATH': '/usr/sbin:/usr/bin:/sbin:/bin', 'LC_ALL': 'C'}, cwd='/')
+    if p.returncode != 0:
+        fail('UFW operation failed; check the VPS journal or sudo console.')
+    return p.stdout
+
+
+def active_status():
+    text = call([UFW, 'status', 'verbose'])
+    return text, bool(re.search(r'^Status:\s+active\s*$', text, flags=re.M))
+
+
+def json_out(payload):
+    print(json.dumps({'ok': True, **payload}, ensure_ascii=True))
+
+
+def read_record(rule_id, port, proto):
+    path = RULE_DIR / str(rule_id)
+    if path.is_symlink() or not path.is_file():
+        fail('Managed rule record not found.')
+    stat = path.stat()
+    if stat.st_uid != 0 or stat.st_mode & 0o077:
+        fail('Managed rule file permissions are unsafe.')
+    obj = json.loads(path.read_text())
+    if obj != {'id': rule_id, 'port': port, 'protocol': proto}:
+        fail('Managed rule does not match request.')
+    return path
+
+
+def numbered_match(rule_id):
+    status = call([UFW, 'status', 'numbered'])
+    result = []
+    for line in status.splitlines():
+        if re.search(r'\b' + TAG_PREFIX + str(rule_id) + r'\b', line):
+            m = re.match(r'^\[\s*(\d+)\]', line)
+            if m:
+                result.append(int(m.group(1)))
+    return result
+
+
+def main():
+    if os.geteuid() != 0:
+        fail('Root required.')
+    args = sys.argv[1:]
+    if args == ['status']:
+        text, active = active_status()
+        fail2ban = subprocess.run(['/usr/bin/systemctl', 'is-active', 'fail2ban'],
+                                  capture_output=True, text=True).stdout.strip() == 'active'
+        sshd = subprocess.run(['/usr/sbin/sshd', '-T'], capture_output=True, text=True)
+        opts = {}
+        if sshd.returncode == 0:
+            for line in sshd.stdout.splitlines():
+                k, _, v = line.partition(' ')
+                if k in ('passwordauthentication', 'permitrootlogin', 'pubkeyauthentication'):
+                    opts[k] = v.strip()
+        json_out({'ufw_active': active, 'ufw_status': text[:12000],
+                  'fail2ban_active': fail2ban, 'sshd': opts})
+        return
+    if len(args) != 4 or args[0] not in ('add', 'remove'):
+        fail('Usage: firewall status | add/remove ID PORT tcp|udp')
+    action, raw_id, raw_port, proto = args
+    if not re.fullmatch(r'[1-9][0-9]{0,9}', raw_id) or not re.fullmatch(r'[0-9]{4,5}', raw_port):
+        fail('Invalid rule ID or port.')
+    rule_id, port = int(raw_id), int(raw_port)
+    if not 1024 <= port <= 65535 or proto not in ('tcp', 'udp'):
+        fail('Only high-port TCP or UDP rules are permitted.')
+    RULE_DIR.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if RULE_DIR.is_symlink() or RULE_DIR.stat().st_uid != 0:
+        fail('Unsafe management directory.')
+    os.chmod(RULE_DIR, 0o700)
+    with open(LOCK, 'a+') as f:
+        fcntl.flock(f.fileno(), fcntl.LOCK_EX)
+        _, active = active_status()
+        if not active:
+            fail('UFW is inactive. Enable it manually with SSH and HTTP/HTTPS safeguards first.')
+        path = RULE_DIR / str(rule_id)
+        if action == 'add':
+            if path.exists() or path.is_symlink():
+                fail('Rule ID already exists.')
+            # Refuse to shadow a pre-existing, potentially manually managed rule.
+            status = call([UFW, 'status', 'numbered'])
+            if re.search(r'^\[\s*\d+\]\s+' + str(port) + r'/(?:tcp|udp)\s+', status, re.M | re.I):
+                fail('A UFW rule for this port already exists; manage it manually.')
+            tag = TAG_PREFIX + str(rule_id)
+            call([UFW, 'allow', f'{port}/{proto}', 'comment', tag])
+            try:
+                fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_NOFOLLOW, 0o600)
+                with os.fdopen(fd, 'w') as stream:
+                    json.dump({'id': rule_id, 'port': port, 'protocol': proto}, stream)
+            except OSError:
+                fail('UFW rule installed, but local tracking failed; inspect before retrying.')
+            json_out({'action': 'added', 'id': rule_id})
+        else:
+            read_record(rule_id, port, proto)
+            matches = numbered_match(rule_id)
+            if not matches:
+                fail('Tagged UFW rule not found. Check for manual modifications.')
+            # `ufw` lists both IPv4 and IPv6 rules. Delete in descending order so
+            # numbers remain valid while both family rules are removed.
+            for number in sorted(matches, reverse=True):
+                call([UFW, '--force', 'delete', str(number)])
+            path.unlink()
+            json_out({'action': 'removed', 'id': rule_id})
+
+
+if __name__ == '__main__':
+    try:
+        main()
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        fail('Firewall helper failed. Inspect the VPS system logs.')

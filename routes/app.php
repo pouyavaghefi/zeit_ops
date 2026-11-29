@@ -15,6 +15,7 @@ use App\Http\Controllers\Panel\WebsiteRedirectController;
 use App\Http\Controllers\Panel\WebsiteUptimeController;
 use App\Http\Controllers\Panel\ProfileSettingsController;
 use App\Http\Controllers\Panel\ServerBootstrapController;
+use App\Http\Controllers\Panel\ServerFirewallController;
 
 /*
 |--------------------------------------------------------------------------
@@ -68,6 +69,19 @@ Route::prefix('panel')
             ActivityController::class,
             'markRead'
         ])->name('notifications.markRead');
+
+        Route::get('/firewall', [ServerFirewallController::class, 'select'])
+            ->name('servers.firewall.select');
+
+        Route::get('/servers/{serverId}/firewall', [ServerFirewallController::class, 'index'])
+            ->whereUuid('serverId')->name('servers.firewall.index');
+
+        Route::middleware('active.membership')->group(function () {
+            Route::post('/servers/{serverId}/firewall', [ServerFirewallController::class, 'store'])
+                ->whereUuid('serverId')->middleware('throttle:4,10')->name('servers.firewall.store');
+            Route::delete('/servers/{serverId}/firewall/{rule}', [ServerFirewallController::class, 'destroy'])
+                ->whereUuid('serverId')->whereNumber('rule')->middleware('throttle:4,10')->name('servers.firewall.destroy');
+        });
 
         /*
         |--------------------------------------------------------------------------
