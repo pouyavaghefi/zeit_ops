@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ZeitOps single-VPS Laravel deployment helper (trusted VPS beta).
-# Usage: deploy <site-id> <domain> <github-https-repo.git> <branch> <40-char-commit> <run|skip>
+# Usage: deploy <site-id> <domain> <github-https-repo.git> <branch> <40-char-commit> <run|skip migrations> <run|skip seeders>
 # Root-owned entry point. Everything from the repository runs as its OWN site user.
 set -Eeuo pipefail
 umask 077
@@ -12,9 +12,10 @@ export COMPOSER_NO_INTERACTION=1
 
 fail() { printf 'ZEITOPS_ERROR: %s\n' "$*" >&2; exit 1; }
 [[ "$(id -u)" == 0 ]] || fail 'Requires root through the approved sudoers rule.'
-[[ "$#" == 6 ]] || fail 'Expected site-id domain repo branch commit migration-policy.'
-SITE_ID="$1" DOMAIN="$2" REPO="$3" BRANCH="$4" COMMIT="$5" MIGRATION_POLICY="$6"
+[[ "$#" == 7 ]] || fail 'Expected site-id domain repo branch commit migration-policy seeder-policy.'
+SITE_ID="$1" DOMAIN="$2" REPO="$3" BRANCH="$4" COMMIT="$5" MIGRATION_POLICY="$6" SEEDER_POLICY="$7"
 [[ "$MIGRATION_POLICY" == "run" || "$MIGRATION_POLICY" == "skip" ]] || fail 'Invalid migration policy.'
+[[ "$SEEDER_POLICY" == "run" || "$SEEDER_POLICY" == "skip" ]] || fail 'Invalid seeder policy.'
 [[ "$SITE_ID" =~ ^[1-9][0-9]{0,8}$ ]] || fail 'Invalid site ID.'
 [[ ${#DOMAIN} -le 253 && "$DOMAIN" =~ ^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$ ]] || fail 'Invalid domain.'
 [[ "$REPO" =~ ^https://github\.com/[a-zA-Z0-9-]{1,39}/[a-zA-Z0-9._-]{1,100}\.git$ ]] || fail 'Unsupported repository.'
@@ -230,6 +231,17 @@ else
     log 'database migrations skipped by website owner'
 fi
 
+STAGE='seeders'
+printf 'ZEITOPS_STAGE: %s\n' "$STAGE"
+if [[ "$SEEDER_POLICY" == 'run' ]]; then
+    log 'database seeding explicitly requested by website owner'
+    runuser -u "$USERNAME" -- env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin HOME="$SHARED" \
+        /usr/bin/php8.3 "$RELEASE/artisan" db:seed --force --no-interaction >&3 2>&3
+    log 'database seeding completed'
+else
+    log 'database seeding skipped'
+fi
+
 STAGE='php-fpm'
 printf 'ZEITOPS_STAGE: %s\n' "$STAGE"
 [[ ! -L "$POOL" && ! -L "${POOL}.tmp" ]] || fail 'Refusing symlinked PHP-FPM configuration.'
@@ -315,13 +327,191 @@ chmod 600 "/etc/zeitops/sites/${SITE_ID}.domain"
 log "release $COMMIT activated (HTTP ${HTTP_CODE})"
 printf 'ZEITOPS_RELEASE_READY\n'
 
-# Application deployment must never issue, renew or replace certificates.
-# SSL and alias management belong to the separate domain helper.
+# Each site owns its primary-domain certificate and its own HTTPS vhost.
+# Existing sites with a working HTTPS vhost (including user-configured aliases)
+# are never modified. Newly deployed sites receive their own certificate.
 STAGE='tls'
 printf 'ZEITOPS_STAGE: %s\n' "$STAGE"
-if curl -fsS -o /dev/null --connect-timeout 8 --max-time 25 "https://${DOMAIN}/"; then
-    log 'HTTPS verified; certificate configuration untouched'
-    printf 'ZEITOPS_PUBLIC_HTTPS_READY\n'
+TLS_VHOST="/etc/apache2/sites-available/zeitops-${SITE_ID}-ssl.conf"
+TLS_LEGACY="/etc/apache2/sites-available/zeitops-${SITE_ID}-le-ssl.conf"
+CERT_NAME="zeitops-${SITE_ID}-${DOMAIN}"
+ACME="/var/lib/zeitops/acme/${SITE_ID}"
+
+# Validate the actual local TLS endpoint, not merely the existence of files.
+https_ok() {
+    curl -fsS -o /dev/null --connect-timeout 8 --max-time 25 \
+        --resolve "${DOMAIN}:443:127.0.0.1" "https://${DOMAIN}/"
+}
+
+# Rewrite only hostnames assigned to this vhost, to prevent Host-header-based
+# open redirects. Domain aliases keep their own hostname over HTTPS.
+ensure_https_redirect() {
+    [[ -f "$VHOST" && ! -L "$VHOST" ]] || return 1
+    grep -q 'ZeitOps HTTPS redirect' "$VHOST" && return 0
+    local backup="${VHOST}.https-redirect.bak"
+    cp -a -- "$VHOST" "$backup"
+    if ! /usr/bin/python3 - "$VHOST" "$DOMAIN" <<'PYREDIRECT'
+import re, sys
+p, primary = sys.argv[1:]
+s = open(p).read()
+names = []
+for line in s.splitlines():
+    m = re.match(r'^\s*Server(Name|Alias)\s+(.+?)\s*$', line)
+    if m:
+        names.extend(m.group(2).split())
+names = [x for x in dict.fromkeys(names) if re.fullmatch(r'(?:[a-z0-9-]+\.)+[a-z]{2,63}', x)]
+if primary not in names:
+    raise SystemExit('Primary domain not present in the site HTTP vhost')
+pattern = '|'.join(re.escape(x) for x in names)
+block = ('    # ZeitOps HTTPS redirect\n'
+         '    RewriteEngine On\n'
+         r'    RewriteCond %{REQUEST_URI} !^/\.well-known/acme-challenge/' + '\n'
+         '    RewriteCond %{HTTP_HOST} ^(' + pattern + r')(?::[0-9]{1,5})?$ [NC]' + '\n'
+         '    RewriteRule ^ https://%1%{REQUEST_URI} [R=301,L,NE]\n')
+s = s.replace('    DocumentRoot ', block + '    DocumentRoot ', 1)
+with open(p, 'w') as f: f.write(s)
+PYREDIRECT
+    then
+        mv -f -- "$backup" "$VHOST"
+        return 1
+    fi
+    chmod 644 "$VHOST"
+    if apache2ctl configtest >&3 2>&3; then
+        systemctl reload apache2 >&3 2>&3
+        rm -f -- "$backup"
+        return 0
+    fi
+    mv -f -- "$backup" "$VHOST"
+    systemctl reload apache2 >&3 2>&3 || true
+    return 1
+}
+
+if https_ok; then
+    if ensure_https_redirect; then
+        log 'Existing HTTPS valid; HTTP redirects to HTTPS; existing TLS certificate preserved'
+        printf 'ZEITOPS_PUBLIC_HTTPS_READY\n'
+    else
+        log 'Existing HTTPS valid but automatic HTTP redirect could not be configured'
+        printf 'ZEITOPS_TLS_ACTION_REQUIRED\n'
+    fi
 else
-    log 'HTTPS check did not pass; certificate configuration untouched. Use SSL & Domains to configure TLS.'
+    # Do not replace any existing HTTPS configuration automatically; it could
+    # contain multi-domain certificates or hand-maintained settings.
+    if [[ -f "$TLS_VHOST" || -f "$TLS_LEGACY" ]]; then
+        log 'Existing HTTPS virtual host is not healthy. Refusing to overwrite it automatically.'
+        printf 'ZEITOPS_TLS_ACTION_REQUIRED\n'
+    elif grep -RqE "^[[:space:]]*ServerName[[:space:]]+${DOMAIN//./\.}([[:space:]]|$)" /etc/apache2/sites-enabled/*ssl*.conf 2>/dev/null; then
+        log 'Existing TLS host detected in another file. Manual TLS investigation required.'
+        printf 'ZEITOPS_TLS_ACTION_REQUIRED\n'
+    elif ! command -v certbot >/dev/null || ! command -v dig >/dev/null; then
+        log 'Certbot or dig missing; HTTPS provisioning pending'
+        printf 'ZEITOPS_TLS_ACTION_REQUIRED\n'
+    else
+        # All published A records must match local addresses; refuse to issue
+        # a certificate against DNS pointing elsewhere. Also refuse AAAA records
+        # (unless the VPS has an equivalent IPv6 address).
+        DNS_A="$(dig +short A "$DOMAIN" | grep -E '^[0-9]+(\.[0-9]+){3}$' || true)"
+        DNS_AAAA="$(dig +short AAAA "$DOMAIN" | grep ':' || true)"
+        LOCAL_IPS="$(ip -4 -o addr show scope global | awk '{split($4,a,"/");print a[1]}' || true)"
+        LOCAL_IPS6="$(ip -6 -o addr show scope global | awk '{split($4,a,"/");print a[1]}' || true)"
+        DNS_OK=true
+        [[ -n "$DNS_A" ]] || DNS_OK=false
+        while IFS= read -r address; do
+            [[ -z "$address" ]] || grep -qxF "$address" <<< "$LOCAL_IPS" || DNS_OK=false
+        done <<< "$DNS_A"
+        while IFS= read -r address; do
+            [[ -z "$address" ]] || grep -qxF "$address" <<< "$LOCAL_IPS6" || DNS_OK=false
+        done <<< "$DNS_AAAA"
+        if [[ "$DNS_OK" != true ]]; then
+            log 'DNS not directed exclusively to local VPS addresses; HTTPS pending'
+            printf 'ZEITOPS_TLS_ACTION_REQUIRED\n'
+        else
+            install -d -o root -g root -m 755 /var/lib/zeitops /var/lib/zeitops/acme "$ACME" "$ACME/.well-known" "$ACME/.well-known/acme-challenge"
+            chmod 755 "$ACME" "$ACME/.well-known" "$ACME/.well-known/acme-challenge"
+            # Keep the challenge out of the Laravel router and bypass HTTPS
+            # redirection for ACME validation. New HTTP vhost only: preserve
+            # older customized sites without rewriting their configuration.
+            if ! grep -q 'ZeitOps managed ACME challenge' "$VHOST"; then
+                cp -a "$VHOST" "${VHOST}.pre-tls.bak"
+                /usr/bin/python3 - "$VHOST" "$ACME" <<'PYTLS'
+import sys
+p, acme = sys.argv[1:]
+s = open(p).read()
+needle = '    DocumentRoot '
+assert needle in s
+s = s.replace(needle, "    # ZeitOps managed ACME challenge\n" +
+              f'    Alias /.well-known/acme-challenge/ "{acme}/.well-known/acme-challenge/"\n' +
+              f'    <Directory "{acme}/.well-known/acme-challenge/">\n' +
+              '        Require all granted\n        AllowOverride None\n        Options None\n    </Directory>\n' + needle, 1)
+open(p, 'w').write(s)
+PYTLS
+                chmod 644 "$VHOST"
+            fi
+            if apache2ctl configtest >&3 2>&3; then
+                systemctl reload apache2 >&3 2>&3
+                log 'Requesting primary-domain certificate using HTTP-01'
+                if (umask 022; certbot certonly --webroot -w "$ACME" --non-interactive --agree-tos \
+                     --register-unsafely-without-email --cert-name "$CERT_NAME" -d "$DOMAIN") >&3 2>&3; then
+                    CERT="/etc/letsencrypt/live/${CERT_NAME}/fullchain.pem"
+                    KEY="/etc/letsencrypt/live/${CERT_NAME}/privkey.pem"
+                    if [[ -s "$CERT" && -s "$KEY" && ! -L "$TLS_VHOST" ]]; then
+                        cat > "${TLS_VHOST}.tmp" <<EOF
+<VirtualHost *:443>
+    ServerName ${DOMAIN}
+    DocumentRoot ${CURRENT}/public
+    SSLEngine on
+    SSLCertificateFile ${CERT}
+    SSLCertificateKeyFile ${KEY}
+    <Directory ${CURRENT}/public>
+        AllowOverride All
+        Require all granted
+        Options FollowSymLinks
+    </Directory>
+    <FilesMatch "\.php$">
+        SetHandler "proxy:unix:${SOCKET}|fcgi://localhost/"
+    </FilesMatch>
+    ErrorLog \${APACHE_LOG_DIR}/zeitops-${SITE_ID}-error.log
+    CustomLog \${APACHE_LOG_DIR}/zeitops-${SITE_ID}-access.log combined
+</VirtualHost>
+EOF
+                        chmod 644 "${TLS_VHOST}.tmp"
+                        mv -f "${TLS_VHOST}.tmp" "$TLS_VHOST"
+                        a2enmod ssl rewrite >&3 2>&3
+                        a2ensite "$(basename "$TLS_VHOST")" >&3 2>&3
+                        if apache2ctl configtest >&3 2>&3; then
+                            systemctl reload apache2 >&3 2>&3
+                            if https_ok; then
+                                # Redirect only known hostnames on HTTP to HTTPS.
+                                if ensure_https_redirect; then
+                                    log 'HTTPS configured and all managed HTTP hostnames redirected to HTTPS'
+                                    printf 'ZEITOPS_PUBLIC_HTTPS_READY\n'
+                                else
+                                    log 'HTTPS enabled but automatic HTTP redirect failed; manual check required'
+                                    printf 'ZEITOPS_TLS_ACTION_REQUIRED\n'
+                                fi
+                            else
+                                log 'Certificate issued but HTTPS validation failed'
+                                printf 'ZEITOPS_TLS_ACTION_REQUIRED\n'
+                            fi
+                        else
+                            log 'HTTPS Apache configuration invalid; disabling only the new site SSL vhost'
+                            a2dissite "$(basename "$TLS_VHOST")" >&3 2>&3 || true
+                            rm -f -- "$TLS_VHOST"
+                            systemctl reload apache2 >&3 2>&3 || true
+                            printf 'ZEITOPS_TLS_ACTION_REQUIRED\n'
+                        fi
+                    else
+                        log 'Certificate issued but certificate paths or vhost are unsafe'
+                        printf 'ZEITOPS_TLS_ACTION_REQUIRED\n'
+                    fi
+                else
+                    log 'Certbot failed; HTTP website remains operational'
+                    printf 'ZEITOPS_TLS_ACTION_REQUIRED\n'
+                fi
+            else
+                log 'Apache pre-certificate challenge config invalid'
+                printf 'ZEITOPS_TLS_ACTION_REQUIRED\n'
+            fi
+        fi
+    fi
 fi

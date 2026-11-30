@@ -27,6 +27,8 @@
 @endpush
 
 @section('wrapper')
+    @if(session('status'))<div role="status" style="margin:20px;padding:12px;border:1px solid #bae6fd;border-radius:8px">{{ session('status') }}</div>@endif
+    @if($errors->has('delete'))<div role="alert" style="margin:20px;padding:12px;color:#b91c1c">{{ $errors->first('delete') }}</div>@endif
 
     <style>
         /* ==========================================
@@ -849,6 +851,14 @@
                                     <i class="fas fa-arrow-right zo-manage-arrow" aria-hidden="true"></i>
                                 </a>
                                 <span class="zo-manage-hint">Settings &amp; server operations</span>
+                                <form method="POST" action="{{ route('panel.servers.destroy', ['serverId'=>$server['id']]) }}"
+                                      data-server-id="{{ $server['id'] }}"
+                                      onsubmit="const id=this.dataset.serverId;const typed=prompt('Unregister server ONLY (DigitalOcean VPS stays online). Type server ID: '+id);if(typed!==id)return false;this.querySelector('[name=confirm_server]').value=typed;return confirm('Remove this server from ZeitOps?');" style="margin-top:8px">
+                                    @csrf @method('DELETE')
+                                    <input type="hidden" name="confirm_server" value="">
+                                    <button type="submit" class="zo-btn" style="border:1px solid #fecaca;color:#b42336;background:white;cursor:pointer;padding:9px 12px;border-radius:7px"><i class="fas fa-trash"></i> Delete server registration</button>
+                                </form>
+
                             </div>
 
                             {{-- LAST ERROR --}}

@@ -18,6 +18,29 @@ class ServerController extends PanelController
      *
      * Route: GET /panel/servers/all
      */
+    /** Unregister a management server without destroying its VPS. */
+    public function destroy(Request $request, string $serverId)
+    {
+        abort_unless(Str::isUuid($serverId), 404);
+        $dir = storage_path("app/private/zeitops/servers/{$serverId}");
+        $path = $dir . '/server.json';
+        abort_unless(File::isFile($path) && !is_link($dir) && !is_link($path), 404);
+        try {
+            $metadata = json_decode(File::get($path), true, 512, JSON_THROW_ON_ERROR);
+        } catch (\Throwable $e) { abort(404); }
+        abort_unless(is_array($metadata) && ($metadata['id'] ?? null) === $serverId &&
+            (string) ($metadata['user_id'] ?? '') === (string) $request->user()->id, 404);
+        $request->validate(['confirm_server' => ['required', 'string', \Illuminate\Validation\Rule::in([$serverId])]]);
+        if (\App\Models\Website::where('server_id', $serverId)->exists()) {
+            return back()->withErrors(['delete' => 'Remove or move websites assigned to this server first.']);
+        }
+        // Only management registration and local keys/metadata are erased.
+        // Never deprovision a customer's VPS from this UI action.
+        File::deleteDirectory($dir);
+        return redirect()->route('panel.servers.all')->with('status',
+            'Server removed from ZeitOps. The DigitalOcean VPS and deployed applications remain untouched.');
+    }
+
     public function all()
     {
         $userId = (string) auth()->id();

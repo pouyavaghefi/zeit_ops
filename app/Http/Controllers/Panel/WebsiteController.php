@@ -12,6 +12,28 @@ use Illuminate\Validation\ValidationException;
 
 class WebsiteController extends Controller
 {
+    /**
+     * Remove a site registration from ZeitOps. VPS application files, DNS,
+     * certificates and databases are deliberately not destroyed by a web request.
+     */
+    public function destroy(Request $request, int $website)
+    {
+        $site = Website::where('user_id', $request->user()->id)->findOrFail($website);
+        $request->validate([
+            'confirm_domain' => ['required', 'string', Rule::in([$site->domain])],
+        ]);
+        if (\App\Models\WebsiteDeployment::where('website_id', $site->id)
+                ->whereIn('status', ['queued', 'running'])->exists() ||
+            \App\Models\WebsiteProvisioningRun::where('website_id', $site->id)
+                ->whereIn('status', ['queued', 'running'])->exists()) {
+            return back()->withErrors(['delete' => 'Cannot remove this website while jobs are queued or running.']);
+        }
+        // Database related rows with foreign keys use cascade-on-delete.
+        $site->delete();
+        return redirect()->route('panel.websites.all')->with('status',
+            'Website registration removed. Remote VPS files, MySQL database, Apache settings, SSL and public DNS were NOT deleted.');
+    }
+
     public function all()
     {
         $websites = Website::query()

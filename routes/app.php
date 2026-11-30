@@ -118,6 +118,11 @@ Route::prefix('panel')
                     'all'
                 ])->name('all');
 
+                Route::delete('/{serverId}', [ServerController::class, 'destroy'])
+                    ->whereUuid('serverId')->middleware('throttle:3,10')->name('destroy');
+
+
+
                 Route::get('/{serverId}/manage', [
                     ServerController::class,
                     'manage'
@@ -237,6 +242,10 @@ Route::prefix('panel')
                     WebsiteController::class,
                     'all'
                 ])->name('all');
+
+                Route::delete('/{website}', [WebsiteController::class, 'destroy'])
+                    ->whereNumber('website')->middleware('throttle:3,10')->name('destroy');
+
 
                 Route::get('/{website}/setup', [
                     WebsiteController::class,

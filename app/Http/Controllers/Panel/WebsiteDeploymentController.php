@@ -14,7 +14,7 @@ final class WebsiteDeploymentController extends Controller
 {
     public function start(Request $request, int $website): JsonResponse
     {
-        $data = $request->validate(['run_migrations' => ['required', 'boolean']]);
+        $data = $request->validate(['run_migrations' => ['required', 'boolean'], 'run_seeders' => ['required', 'boolean']]);
         $site = Website::where('user_id', $request->user()->id)->findOrFail($website);
 
         if ($site->stack !== 'lamp' || $site->framework !== 'laravel' || (string) ($site->php_version ?: '8.3') !== '8.3') {
@@ -35,6 +35,7 @@ final class WebsiteDeploymentController extends Controller
                 'status' => 'queued',
                 'stage' => 'queued',
                 'run_migrations' => (bool) $data['run_migrations'],
+                'run_seeders' => (bool) $data['run_seeders'],
             ]);
             return [true, $run];
         });
@@ -68,6 +69,7 @@ final class WebsiteDeploymentController extends Controller
             'status' => $run->status,
             'stage' => $run->stage,
             'run_migrations' => $run->run_migrations,
+            'run_seeders' => $run->run_seeders,
             'commit' => $run->commit_sha,
             'error' => $run->error,
             'metadata' => $run->metadata,

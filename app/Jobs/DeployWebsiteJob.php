@@ -109,7 +109,7 @@ final class DeployWebsiteJob implements ShouldQueue
 
             // The root-owned helper rejects invalid args, never executes app code as root,
             // and uses an OS identity dedicated to this website.
-            $args = [(string) $website->id, $domain, $url, $branch, $commit, $run?->run_migrations ? 'run' : 'skip'];
+            $args = [(string) $website->id, $domain, $url, $branch, $commit, $run?->run_migrations ? 'run' : 'skip', $run?->run_seeders ? 'run' : 'skip'];
             $command = 'sudo -n ' . self::HELPER . ' ' .
                 implode(' ', array_map('escapeshellarg', $args));
             $result = $servers->executeDeployment($ssh, $command, function (string $stage) use ($run): void {

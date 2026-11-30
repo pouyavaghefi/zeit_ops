@@ -1,6 +1,8 @@
 @extends('panel.layouts.master')
 
 @section('wrapper')
+    @if(session('status'))<div role="status" style="margin:20px;padding:12px;border:1px solid #bae6fd;border-radius:8px">{{ session('status') }}</div>@endif
+    @if($errors->has('delete'))<div role="alert" style="margin:20px;padding:12px;color:#b91c1c">{{ $errors->first('delete') }}</div>@endif
 
     @php
         $totalWebsites = $websites->count();
@@ -1073,6 +1075,14 @@
                                         ? 'Continue Setup'
                                         : 'View Website' }}
                                 </a>
+
+                                <form method="POST" action="{{ route('panel.websites.destroy', $website->id) }}"
+                                      data-domain="{{ $website->domain }}"
+                                      onsubmit="const domain=this.dataset.domain;const d=prompt('Remove registration ONLY (remote VPS files, database, DNS and SSL remain). Type the exact domain to confirm: '+domain); if(d!==domain)return false; this.querySelector('[name=confirm_domain]').value=d; return confirm('Remove this site from the ZeitOps panel? VPS resources will remain.');">
+                                    @csrf @method('DELETE')
+                                    <input type="hidden" name="confirm_domain" value="">
+                                    <button type="submit" class="zo-action-secondary" style="color:#b42336;border-color:#fecaca;cursor:pointer"><i class="fas fa-trash"></i> Delete website registration</button>
+                                </form>
 
                                 @if($repository)
                                     @php

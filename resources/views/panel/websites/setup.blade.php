@@ -1348,6 +1348,10 @@
                 <input id="zo-deploy-migrate" type="checkbox" style="margin-top:5px">
                 <span><strong>Run Laravel database migrations</strong><small style="display:block;color:#697c97">Select for first-time Laravel setup when required tables are missing. Review migrations and back up existing data before selecting for production updates.</small></span>
             </label>
+            <label style="display:flex;gap:10px;align-items:flex-start;margin-bottom:16px">
+                <input id="zo-deploy-seed" type="checkbox" style="margin-top:5px">
+                <span><strong>Run Laravel database seeders</strong><small style="display:block;color:#697c97">Optional: executes php artisan db:seed --force. This can change or duplicate data; use only with reviewed, production-safe seeders.</small></span>
+            </label>
             <button id="zo-deploy-start" type="button" class="zo-provision-button" style="display:inline-block" @if(!$serverConnected) disabled @endif>Deploy website</button>
             <p id="zo-deploy-state" role="status" aria-live="polite" style="margin:14px 0;color:#516782">Checking deployment history…</p>
             <div id="zo-deploy-error" role="alert" style="color:#ab253c;margin:8px 0"></div>
@@ -1381,6 +1385,7 @@
                 const history = document.getElementById('zo-deploy-history');
                 const error = document.getElementById('zo-deploy-error');
                 const migrate = document.getElementById('zo-deploy-migrate');
+                const seed = document.getElementById('zo-deploy-seed');
                 const statusUrl = @json(route('panel.websites.deploy.status', $website->id));
                 const startUrl = @json(route('panel.websites.deploy.start', $website->id));
                 let busy = false, posting = false, refreshing = false, selected = null, runs = [];
@@ -1413,7 +1418,7 @@
                 function row(run) {
                     const line = document.createElement('div');
                     line.style.cssText = 'padding:9px 0;border-bottom:1px solid #e8edf5';
-                    const text = `#${run.id} · ${run.status} · ${run.stage}${run.commit ? ' · '+run.commit.slice(0,8) : ''}${run.run_migrations ? ' · migrations' : ''}`;
+                    const text = `#${run.id} · ${run.status} · ${run.stage}${run.commit ? ' · '+run.commit.slice(0,8) : ''}${run.run_migrations ? ' · migrations' : ''}${run.run_seeders ? ' · seeders' : ''}`;
                     const link = document.createElement('button'); link.type = 'button'; link.textContent = text; link.style.cssText = 'background:none;border:0;color:#2563eb;cursor:pointer;text-align:left'; link.addEventListener('click', () => { selected = run.id; render(run); }); line.appendChild(link);
                     if (run.error) {
                         const detail = document.createElement('div');
@@ -1442,14 +1447,14 @@
                 }
                 start.addEventListener('click', async () => {
                     if (busy || posting || refreshing) return;
-                    if (migrate.checked && !confirm('Database migrations can change existing data. Have you reviewed the migrations and backed up your database?')) return;
+                    if ((migrate.checked || seed.checked) && !confirm('Migrations and seeders can change or delete production data. Have you reviewed them and backed up your database?')) return;
                     posting = true; start.disabled = true;
                     error.textContent = '';
                     try {
                         const res = await fetch(startUrl, {
                             method:'POST', credentials:'same-origin',
                             headers:{'Content-Type':'application/json',Accept:'application/json','X-CSRF-TOKEN':@json(csrf_token())},
-                            body: JSON.stringify({run_migrations:migrate.checked}),
+                            body: JSON.stringify({run_migrations:migrate.checked,run_seeders:seed.checked}),
                         });
                         const payload = await res.json();
                         if (!res.ok) throw new Error(payload.message || 'Unable to queue deployment.');

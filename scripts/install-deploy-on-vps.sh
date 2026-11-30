@@ -24,4 +24,4 @@ trap - EXIT
 
 echo 'ZeitOps deployment helper installed.'
 echo 'Run: sudo -u zeitops sudo -n /usr/local/libexec/zeitops/deploy'
-echo 'Expected without args: ZEITOPS_ERROR: Expected site-id domain repo branch commit migration-policy.'
+echo 'Expected without args: ZEITOPS_ERROR: Expected site-id domain repo branch commit migration-policy seeder-policy.'
