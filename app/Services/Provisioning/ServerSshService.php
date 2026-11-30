@@ -141,6 +141,37 @@ class ServerSshService
     }
 
 
+    /** Stream only explicitly allowed helper markers; raw output can contain secrets. */
+    public function executeDeployment(SSH2 $ssh, string $command, callable $onStage): string
+    {
+        $ssh->setTimeout(3300);
+        $buffer = '';
+        $markers = [];
+        $allowed = ['preflight', 'site-user', 'git-checkout', 'database', 'composer', 'assets', 'laravel-config', 'migrations', 'php-fpm', 'apache', 'activate', 'tls'];
+        $consume = function (string $line) use (&$markers, $allowed, $onStage): void {
+            $line = trim($line);
+            if (preg_match('/^ZEITOPS_STAGE: ([a-z-]+)$/D', $line, $match) && in_array($match[1], $allowed, true)) {
+                $onStage($match[1]);
+            } elseif (in_array($line, ['ZEITOPS_RELEASE_READY', 'ZEITOPS_PUBLIC_HTTPS_READY'], true)) {
+                $markers[$line] = true;
+            }
+        };
+        $result = $ssh->exec($command, function ($chunk) use (&$buffer, $consume): void {
+            $buffer .= $chunk;
+            while (($end = strpos($buffer, "\n")) !== false) {
+                $consume(substr($buffer, 0, $end));
+                $buffer = substr($buffer, $end + 1);
+            }
+            if (strlen($buffer) > 8192) $buffer = '';
+        });
+        if ($buffer !== '') $consume($buffer);
+        $exit = $ssh->getExitStatus();
+        if ($result === false || $ssh->isTimeout() || $exit !== 0) {
+            throw new RuntimeException('Remote deployment failed. Exit code: ' . ($exit === false ? 'unknown' : $exit) . '. Check the VPS deployment log.');
+        }
+        return implode("\n", array_keys($markers));
+    }
+
     public function execute(
         SSH2 $ssh,
         string $command,
