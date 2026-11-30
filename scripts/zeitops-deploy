@@ -51,7 +51,7 @@ exec 3>>"$LOGFILE"
 chmod 600 "$LOGFILE"
 log() { printf '[%s] site=%s stage=%s %s\n' "$(date -Is)" "$SITE_ID" "$STAGE" "$*" >&3; }
 trap 'rc=$?; log "FAILED at line $LINENO (exit=$rc)"; exit "$rc"' ERR
-log 'deploy started'
+log 'deploy started (tls-read-only-v1)'
 # GNU find may fail to restore a privileged caller working directory after runuser.
 cd /
 log 'safe working directory selected'
@@ -315,33 +315,13 @@ chmod 600 "/etc/zeitops/sites/${SITE_ID}.domain"
 log "release $COMMIT activated (HTTP ${HTTP_CODE})"
 printf 'ZEITOPS_RELEASE_READY\n'
 
-# HTTPS is conditional on public DNS resolving to an IP actually assigned to this VPS.
-# If DNS isn't ready, site stays deployed but NOT marked active.
+# Application deployment must never issue, renew or replace certificates.
+# SSL and alias management belong to the separate domain helper.
 STAGE='tls'
 printf 'ZEITOPS_STAGE: %s\n' "$STAGE"
-RESOLVED_IPS="$(getent ahostsv4 "$DOMAIN" 2>/dev/null | awk '{print $1}' | sort -u || true)"
-LOCAL_IPS="$(ip -4 -o addr show scope global | awk '{split($4,a,"/"); print a[1]}' | sort -u)"
-DNS_OK=false
-while read -r ipaddr; do
-    [[ -n "$ipaddr" ]] || continue
-    if grep -qxF "$ipaddr" <<< "$LOCAL_IPS"; then DNS_OK=true; break; fi
-done <<< "$RESOLVED_IPS"
-
-if curl -fsS -o /dev/null --max-time 25 --resolve "${DOMAIN}:443:127.0.0.1" "https://${DOMAIN}/"; then
-    log 'Existing TLS certificate is valid; skipping Certbot changes'
+if curl -fsS -o /dev/null --connect-timeout 8 --max-time 25 "https://${DOMAIN}/"; then
+    log 'HTTPS verified; certificate configuration untouched'
     printf 'ZEITOPS_PUBLIC_HTTPS_READY\n'
-elif [[ "$DNS_OK" == true ]] && command -v certbot >/dev/null 2>&1; then
-    if certbot --apache --non-interactive --agree-tos --register-unsafely-without-email \
-        --redirect -d "$DOMAIN" >&3 2>&3; then
-        if curl -fsS -o /dev/null --max-time 25 --resolve "${DOMAIN}:443:127.0.0.1" "https://${DOMAIN}/"; then
-            printf 'ZEITOPS_PUBLIC_HTTPS_READY\n'
-            log 'HTTPS validated locally with DNS pointed at the VPS'
-        else
-            log 'TLS installed but HTTPS application check did not pass'
-        fi
-    else
-        log 'Certbot did not obtain a certificate; check domain DNS and firewall'
-    fi
 else
-    log 'DNS not matched to VPS or certbot missing: deployed HTTP only'
+    log 'HTTPS check did not pass; certificate configuration untouched. Use SSL & Domains to configure TLS.'
 fi
