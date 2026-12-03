@@ -1078,10 +1078,13 @@
 
                                 <form method="POST" action="{{ route('panel.websites.destroy', $website->id) }}"
                                       data-domain="{{ $website->domain }}"
-                                      onsubmit="const domain=this.dataset.domain;const d=prompt('Remove registration ONLY (remote VPS files, database, DNS and SSL remain). Type the exact domain to confirm: '+domain); if(d!==domain)return false; this.querySelector('[name=confirm_domain]').value=d; return confirm('Remove this site from the ZeitOps panel? VPS resources will remain.');">
+                                      onsubmit="const d=this.dataset.domain;const typed=prompt('Remove this website from the VPS? Type its exact domain to confirm: '+d);if(typed!==d)return false;this.querySelector('[name=confirm_domain]').value=typed;const purge=this.querySelector('[name=purge_data]').checked;if(purge&&!confirm('PERMANENTLY DELETE the managed site files and its MySQL database? This cannot be undone.'))return false;return confirm('Remove '+d+' and release its Apache domain? '+(purge?'DATA WILL BE DELETED.':'Application files will be archived and database retained.'))">
                                     @csrf @method('DELETE')
                                     <input type="hidden" name="confirm_domain" value="">
-                                    <button type="submit" class="zo-action-secondary" style="color:#b42336;border-color:#fecaca;cursor:pointer"><i class="fas fa-trash"></i> Delete website registration</button>
+                                    <label style="display:block;font-size:12px;margin:6px 0;color:#b42336">
+                                        <input type="checkbox" name="purge_data" value="1"> Also permanently delete application files and MySQL database
+                                    </label>
+                                    <button type="submit" class="zo-action-secondary" style="color:#b42336;border-color:#fecaca;cursor:pointer"><i class="fas fa-trash"></i> Delete website and release domain</button>
                                 </form>
 
                                 @if($repository)

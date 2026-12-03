@@ -12,26 +12,36 @@ use Illuminate\Validation\ValidationException;
 
 class WebsiteController extends Controller
 {
-    /**
-     * Remove a site registration from ZeitOps. VPS application files, DNS,
-     * certificates and databases are deliberately not destroyed by a web request.
-     */
+    /** Remove the remote website first; the queued job deletes the panel record only after success. */
     public function destroy(Request $request, int $website)
     {
         $site = Website::where('user_id', $request->user()->id)->findOrFail($website);
         $request->validate([
             'confirm_domain' => ['required', 'string', Rule::in([$site->domain])],
+            'purge_data' => ['nullable', 'boolean'],
         ]);
+        if (in_array($site->status, ['deleting', 'deploying', 'provisioning'], true)) {
+            return back()->withErrors(['delete' => 'This website is busy. Wait until the current operation finishes.']);
+        }
         if (\App\Models\WebsiteDeployment::where('website_id', $site->id)
                 ->whereIn('status', ['queued', 'running'])->exists() ||
             \App\Models\WebsiteProvisioningRun::where('website_id', $site->id)
                 ->whereIn('status', ['queued', 'running'])->exists()) {
             return back()->withErrors(['delete' => 'Cannot remove this website while jobs are queued or running.']);
         }
-        // Database related rows with foreign keys use cascade-on-delete.
-        $site->delete();
+        $purge = $request->boolean('purge_data');
+        // Retry allowed if a previous attempt left status=delete_failed.
+        $site->update(['status' => 'deleting']);
+        try {
+            \App\Jobs\DeleteWebsiteJob::dispatch($site->id, $purge);
+        } catch (\Throwable $e) {
+            $site->update(['status' => 'delete_failed']);
+            report($e);
+            return back()->withErrors(['delete' => 'Unable to queue deletion. Registration was preserved.']);
+        }
         return redirect()->route('panel.websites.all')->with('status',
-            'Website registration removed. Remote VPS files, MySQL database, Apache settings, SSL and public DNS were NOT deleted.');
+            'Website removal queued. The registration will disappear only after the VPS releases its domain and vhosts. ' .
+            ($purge ? 'Data purge explicitly requested.' : 'Site files will be archived; the old database will be retained.'));
     }
 
     public function all()

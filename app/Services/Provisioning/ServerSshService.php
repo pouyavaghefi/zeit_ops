@@ -167,7 +167,19 @@ class ServerSshService
         if ($buffer !== '') $consume($buffer);
         $exit = $ssh->getExitStatus();
         if ($result === false || $ssh->isTimeout() || $exit !== 0) {
-            throw new RuntimeException('Remote deployment failed. Exit code: ' . ($exit === false ? 'unknown' : $exit) . '. Check the VPS deployment log.');
+            // Helpers intentionally emit a single safe ZEITOPS_ERROR line before opening
+            // their log (e.g. domain collision). Never persist arbitrary SSH output.
+            $safe = null;
+            if (preg_match('/^ZEITOPS_ERROR: ([^\r\n]{1,250})/m', (string) $result . "\n" . $buffer, $match)) {
+                $safe = $match[1];
+            }
+            Log::channel('provisioning')->error('Website deployment helper rejected operation', [
+                'exit_code' => $exit,
+                'helper_reason' => $safe ?? 'No safe helper error marker was returned',
+            ]);
+            throw new RuntimeException('Remote deployment failed. Exit code: ' .
+                ($exit === false ? 'unknown' : $exit) .
+                ($safe ? '. ' . $safe : '. Check the VPS deployment log.'));
         }
         return implode("\n", array_keys($markers));
     }

@@ -17,6 +17,9 @@ final class WebsiteDeploymentController extends Controller
         $data = $request->validate(['run_migrations' => ['required', 'boolean'], 'run_seeders' => ['required', 'boolean']]);
         $site = Website::where('user_id', $request->user()->id)->findOrFail($website);
 
+        if (in_array($site->status, ['deleting', 'delete_failed'], true)) {
+            return response()->json(['message' => 'Website deletion is pending or requires repair.'], 409);
+        }
         if ($site->stack !== 'lamp' || $site->framework !== 'laravel' || (string) ($site->php_version ?: '8.3') !== '8.3') {
             return response()->json(['message' => 'Deployments currently support Laravel on LAMP/PHP 8.3.'], 422);
         }

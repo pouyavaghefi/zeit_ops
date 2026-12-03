@@ -34,9 +34,24 @@ class ServerController extends PanelController
         if (\App\Models\Website::where('server_id', $serverId)->exists()) {
             return back()->withErrors(['delete' => 'Remove or move websites assigned to this server first.']);
         }
+        // A removed panel row may have left orphaned VPS resources. Never discard
+        // management keys while those resources remain. The root helper is read-only
+        // in --check-empty mode and checks site manifests, vhosts and live site paths.
+        try {
+            $service = app(\App\Services\Provisioning\ServerSshService::class);
+            $ssh = $service->connect($serverId, (int) $request->user()->id);
+            $check = $service->execute($ssh, 'sudo -n /usr/local/libexec/zeitops/delete-site --check-empty', 40);
+            if (trim($check) !== 'ZEITOPS_SERVER_EMPTY') {
+                return back()->withErrors(['delete' => 'Remote website resources still exist. Server registration retained.']);
+            }
+        } catch (\Throwable $e) {
+            return back()->withErrors(['delete' => 'Unable to verify that the VPS contains no managed sites. Keep the server connected and clean up its sites first.']);
+        }
         // Only management registration and local keys/metadata are erased.
         // Never deprovision a customer's VPS from this UI action.
-        File::deleteDirectory($dir);
+        if (!File::deleteDirectory($dir)) {
+            return back()->withErrors(['delete' => 'Unable to remove the server registration files. Registration retained.']);
+        }
         return redirect()->route('panel.servers.all')->with('status',
             'Server removed from ZeitOps. The DigitalOcean VPS and deployed applications remain untouched.');
     }

@@ -26,7 +26,7 @@ SITE_ID="$1" DOMAIN="$2" REPO="$3" BRANCH="$4" COMMIT="$5" MIGRATION_POLICY="$6"
 for manifest in /etc/zeitops/sites/*.domain; do
   [[ -f "$manifest" ]] || continue
   [[ "$manifest" == "/etc/zeitops/sites/${SITE_ID}.domain" ]] && continue
-  [[ "$(cat "$manifest")" != "$DOMAIN" ]] || fail 'Domain already assigned to another site.'
+  [[ "$(cat "$manifest")" != "$DOMAIN" ]] || fail 'Domain still assigned to another site ID. Run Delete Website cleanup for the old site before recreating the domain.'
 done
 
 USERNAME="zs${SITE_ID}"

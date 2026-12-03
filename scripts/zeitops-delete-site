@@ -1,0 +1,108 @@
+#!/usr/bin/env bash
+# ZeitOps managed website retirement. root via restricted ZeitOps sudoers only.
+# Usage: delete-site <site-id> <domain> <archive|purge>
+set -Eeuo pipefail
+umask 077
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+fail() { printf 'ZEITOPS_ERROR: %s\n' "$*" >&2; exit 1; }
+[[ "$(id -u)" == 0 ]] || fail 'Requires root.'
+# Read-only server-unregistration preflight, available to the same restricted helper.
+if [[ "$#" == 1 && "$1" == '--check-empty' ]]; then
+  if compgen -G '/etc/zeitops/sites/*.domain' >/dev/null ||
+     compgen -G '/etc/apache2/sites-enabled/zeitops-[0-9]*.conf' >/dev/null ||
+     compgen -G '/srv/zeitops/sites/[0-9]*' >/dev/null; then
+    fail 'Managed website resources still exist on this VPS.'
+  fi
+  echo ZEITOPS_SERVER_EMPTY
+  exit 0
+fi
+[[ "$#" == 3 ]] || fail 'Expected site-id domain archive|purge.' 
+SITE_ID="$1"; DOMAIN="$2"; MODE="$3"
+[[ "$SITE_ID" =~ ^[1-9][0-9]{0,8}$ ]] || fail 'Invalid website ID.'
+[[ "$DOMAIN" =~ ^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$ ]] || fail 'Invalid domain.'
+[[ "$MODE" == archive || "$MODE" == purge ]] || fail 'Invalid deletion mode.'
+SITE="/srv/zeitops/sites/${SITE_ID}"
+MANIFEST="/etc/zeitops/sites/${SITE_ID}.domain"
+DISABLED_MANIFEST="${MANIFEST}.disabled"
+POOL="/etc/php/8.3/fpm/pool.d/zeitops-${SITE_ID}.conf"
+USERNAME="zs${SITE_ID}"
+DBNAME="zs_${SITE_ID}"
+LOG="/var/log/zeitops-deploy-${SITE_ID}.log"
+ARCHIVE_ROOT=/srv/zeitops/retired
+# Never touch resources of another site, even when the owner supplied a domain.
+for p in "$SITE" "$MANIFEST" "$DISABLED_MANIFEST" "$POOL"; do
+  [[ ! -L "$p" ]] || fail "Refusing linked managed path: $p"
+done
+for p in /etc/apache2/sites-available/zeitops-${SITE_ID}.conf /etc/apache2/sites-available/zeitops-${SITE_ID}-ssl.conf /etc/apache2/sites-available/zeitops-${SITE_ID}-le-ssl.conf; do
+  [[ ! -L "$p" ]] || fail 'Refusing linked Apache configuration.'
+  if [[ -f "$p" ]]; then
+    grep -Eq "^[[:space:]]*ServerName[[:space:]]+${DOMAIN//./\\.}([[:space:]]|$)" "$p" || fail "Vhost ownership mismatch: $p"
+  fi
+done
+if [[ -f "$MANIFEST" ]]; then
+  [[ "$(cat "$MANIFEST")" == "$DOMAIN" ]] || fail 'Domain manifest does not match deletion request.'
+elif [[ -f "$DISABLED_MANIFEST" ]]; then
+  [[ "$(cat "$DISABLED_MANIFEST")" == "$DOMAIN" ]] || fail 'Disabled manifest mismatch.'
+elif [[ -e "$SITE" ]]; then
+  fail 'Site directory exists without an ownership manifest; manual review required.'
+fi
+[[ -d /etc/zeitops/sites ]] || fail 'ZeitOps site metadata missing.'
+exec 9>"/run/lock/zeitops-site-${SITE_ID}.lock"
+flock -n 9 || fail 'Website deployment/deletion in progress.'
+# Before touching any configuration, check no other managed site owns this same hostname.
+for other in /etc/zeitops/sites/*.domain; do
+  [[ -f "$other" && "$other" != "$MANIFEST" ]] || continue
+  [[ "$(cat "$other")" != "$DOMAIN" ]] || fail 'Another active site manifest references the same domain.'
+done
+# Back up Apache and PHP-FPM configurations to a root-owned archive, even in purge mode.
+install -d -o root -g root -m 700 "$ARCHIVE_ROOT"
+STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
+ARCHIVE="${ARCHIVE_ROOT}/site-${SITE_ID}-${STAMP}"
+[[ ! -e "$ARCHIVE" ]] || fail 'Archive name collision; retry.'
+install -d -o root -g root -m 700 "$ARCHIVE"
+for p in "$MANIFEST" "$DISABLED_MANIFEST" "$POOL" /etc/apache2/sites-available/zeitops-${SITE_ID}.conf /etc/apache2/sites-available/zeitops-${SITE_ID}-ssl.conf /etc/apache2/sites-available/zeitops-${SITE_ID}-le-ssl.conf; do
+  if [[ -f "$p" ]]; then cp -a -- "$p" "$ARCHIVE/$(basename "$p")"; fi
+done
+# Disable ONLY this website's vhosts. Roll back enabled links if Apache rejects the result.
+ENABLED=()
+for f in zeitops-${SITE_ID}.conf zeitops-${SITE_ID}-ssl.conf zeitops-${SITE_ID}-le-ssl.conf; do
+  if [[ -L "/etc/apache2/sites-enabled/$f" ]]; then
+    [[ "$(readlink "/etc/apache2/sites-enabled/$f")" == *"$f" ]] || fail 'Unexpected enabled vhost link.'
+    ENABLED+=("$f")
+    a2dissite "$f" >/dev/null
+  fi
+done
+if ! apache2ctl configtest >/dev/null 2>&1 || ! systemctl reload apache2; then
+  for f in "${ENABLED[@]}"; do a2ensite "$f" >/dev/null || true; done
+  apache2ctl configtest >/dev/null 2>&1 && systemctl reload apache2 || true
+  fail 'Apache refused site deactivation; previous enabled vhosts restored.'
+fi
+# Remove ONLY per-site vhosts, pool, and manifest after Apache is confirmed healthy.
+for f in zeitops-${SITE_ID}.conf zeitops-${SITE_ID}-ssl.conf zeitops-${SITE_ID}-le-ssl.conf; do
+  rm -f -- "/etc/apache2/sites-available/$f"
+done
+rm -f -- "$POOL"
+if command -v php-fpm8.3 >/dev/null && php-fpm8.3 -t >/dev/null 2>&1; then
+  systemctl reload php8.3-fpm || true
+fi
+if [[ "$MODE" == archive ]]; then
+  # Detach the application from the live deployment path, keeping DB for recovery.
+  if [[ -d "$SITE" ]]; then mv -- "$SITE" "$ARCHIVE/site"; fi
+  RESULT_DETAIL="archived archive=$ARCHIVE database-retained"
+else
+  # Purge is explicitly requested with a second UI confirmation. Never touch other DBs.
+  if command -v mysql >/dev/null; then
+    mysql -NBe "DROP DATABASE IF EXISTS \`${DBNAME}\`; DROP USER IF EXISTS '${DBNAME}'@'localhost'; DROP USER IF EXISTS '${DBNAME}'@'127.0.0.1';" || fail 'Database purge failed; do not remove registration yet.'
+  else
+    fail 'MySQL unavailable; cannot safely finish purge.'
+  fi
+  [[ ! -L "$SITE" ]] || fail 'Refusing linked site path.'
+  if [[ -d "$SITE" ]]; then rm -rf --one-file-system -- "$SITE"; fi
+  if id "$USERNAME" >/dev/null 2>&1; then userdel "$USERNAME" || fail 'Site user deletion failed.'; fi
+  RESULT_DETAIL='purged (certificates and external DNS retained)'
+fi
+# Remove last ownership marker only after archive/purge succeeds. This makes
+# partial failures retryable without losing evidence of the original domain.
+rm -f -- "$MANIFEST" "$DISABLED_MANIFEST"
+printf 'ZEITOPS_DELETE_OK: site=%s domain=%s %s\n' "$SITE_ID" "$DOMAIN" "$RESULT_DETAIL"
+# Retained certificates can be shared or externally managed; never silently revoke them.
