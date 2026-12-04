@@ -43,13 +43,38 @@
                 <section class="panel">
                     <h2>Primary domain</h2>
                     <div style="font-weight:700;font-size:17px"><a href="https://{{ $site->domain }}" target="_blank" rel="noopener noreferrer">{{ $site->domain }}</a></div>
-                    <p class="muted">Set during website registration. Its SSL certificate is handled by the Website Deployment workflow.</p>
-                    @if($latestDeployment && $latestDeployment->status === 'completed' && $latestDeployment->stage === 'https-ready')
-                        <span class="pill">Last deployment: HTTPS verified</span>
+                    <p class="muted">HTTPS for this primary domain can be checked, installed, or repaired here, independently of deployments.</p>
+                    @if($primarySsl && $primarySsl->operation)
+                        <span class="pill pending">{{ ucfirst($primarySsl->operation) }} queued / running</span>
+                    @elseif($primarySsl && $primarySsl->status === 'ready')
+                        <span class="pill">Last SSL verification succeeded</span>
+                    @elseif($primarySsl && $primarySsl->status === 'failed')
+                        <span class="pill error-pill">SSL check / repair failed</span>
                     @else
-                        <span class="pill pending">No recent HTTPS confirmation</span>
+                        <span class="pill pending">HTTPS not verified by SSL manager</span>
                     @endif
-                    <p class="muted" style="margin-top:12px">This indicator describes the last deployment, not a live certificate-expiry check.</p>
+                    @if($primarySsl && $primarySsl->checked_at)
+                        <p class="muted" style="margin-top:10px">Last checked: {{ $primarySsl->checked_at->format('Y-m-d H:i') }} UTC</p>
+                    @endif
+                    @if($primarySsl && $primarySsl->certificate_expires_at)
+                        <p class="muted">Recorded certificate expiry: {{ $primarySsl->certificate_expires_at->format('Y-m-d') }}</p>
+                    @endif
+                    @if($primarySsl && $primarySsl->last_error)
+                        <p style="color:#a21c35;font-size:13px">{{ $primarySsl->last_error }}</p>
+                    @endif
+                    <div class="actions">
+                        <form method="POST" action="{{ route('panel.websites.domains.primary-ssl', $site->id) }}">
+                            @csrf
+                            <input type="hidden" name="action" value="check">
+                            <button class="btn secondary" type="submit" @if($primarySsl && $primarySsl->operation) disabled @endif>Check HTTPS</button>
+                        </form>
+                        <form method="POST" action="{{ route('panel.websites.domains.primary-ssl', $site->id) }}" onsubmit="return confirm('Install or repair HTTPS and HTTP redirects for this website only?')">
+                            @csrf
+                            <input type="hidden" name="action" value="repair">
+                            <button class="btn" type="submit" @if($primarySsl && $primarySsl->operation) disabled @endif>Install / Repair SSL</button>
+                        </form>
+                    </div>
+                    <p class="muted" style="margin-top:12px">DNS must point to the registered VPS. Operations run on the <code>deployments</code> queue. Reload this page to see results. The SSL manager does not change other websites' certificates or aliases.</p>
                 </section>
                 <section class="panel">
                     <h2>Add another domain</h2>
