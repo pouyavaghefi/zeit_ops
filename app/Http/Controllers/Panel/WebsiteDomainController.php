@@ -4,8 +4,10 @@ namespace App\Http\Controllers\Panel;
 
 use App\Http\Controllers\Controller;
 use App\Jobs\ManageWebsiteDomainJob;
+use App\Jobs\ManageWebsitePrimarySslJob;
 use App\Models\Website;
 use App\Models\WebsiteDomain;
+use App\Models\WebsitePrimarySsl;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\File;
@@ -30,6 +32,7 @@ final class WebsiteDomainController extends Controller
         $site = $this->site($request, $website);
         $domains = WebsiteDomain::where('website_id', $site->id)->latest()->get();
         $latestDeployment = $site->deployments()->latest('id')->first();
+        $primarySsl = WebsitePrimarySsl::where('website_id', $site->id)->first();
         $serverIp = null;
         try {
             $meta = $this->server($site);
@@ -37,7 +40,27 @@ final class WebsiteDomainController extends Controller
         } catch (RuntimeException $exception) {
             // Domain listing stays accessible when VPS metadata is unavailable.
         }
-        return view('panel.websites.domains', compact('site', 'domains', 'latestDeployment', 'serverIp'));
+        return view('panel.websites.domains', compact('site', 'domains', 'latestDeployment', 'serverIp', 'primarySsl'));
+    }
+
+    public function primarySsl(Request $request, int $website): RedirectResponse
+    {
+        $site = $this->site($request, $website);
+        $data = $request->validate(['action' => ['required', 'in:check,repair']]);
+        if ($site->stack !== 'lamp' || $site->framework !== 'laravel' ||
+            !in_array($site->status, ['active', 'deployed'], true)) {
+            return back()->withErrors(['ssl' => 'Deploy this Laravel website before managing HTTPS.']);
+        }
+        // Atomic update prevents duplicate repairs when two browser requests arrive together.
+        $record = WebsitePrimarySsl::firstOrCreate(['website_id' => $site->id], ['status' => 'unchecked']);
+        $locked = WebsitePrimarySsl::whereKey($record->id)->whereNull('operation')->update([
+            'operation' => $data['action'], 'status' => 'queued', 'last_error' => null,
+        ]);
+        if (!$locked) return back()->withErrors(['ssl' => 'An SSL operation is already queued or running.']);
+        ManageWebsitePrimarySslJob::dispatch($site->id, $data['action']);
+        return back()->with('success', $data['action'] === 'repair'
+            ? 'Primary HTTPS installation / repair queued. The deployment worker will process it.'
+            : 'Primary HTTPS verification queued.');
     }
 
     public function store(Request $request, int $website): RedirectResponse

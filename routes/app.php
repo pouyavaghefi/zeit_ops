@@ -273,6 +273,14 @@ Route::prefix('panel')
                 |--------------------------------------------------------------------------
                 */
 
+                Route::post('/{website}/domains/primary-ssl', [
+                    WebsiteDomainController::class,
+                    'primarySsl'
+                ])
+                    ->whereNumber('website')
+                    ->middleware(['active.membership', 'throttle:4,10'])
+                    ->name('domains.primary-ssl');
+
                 Route::get('/{website}/domains', [
                     WebsiteDomainController::class,
                     'index'
