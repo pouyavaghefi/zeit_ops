@@ -6,7 +6,9 @@ use Illuminate\Support\Str;
 use App\Http\Controllers\Frontend\ContactController;
 
 // Shared enrollment lifetime (2 hours). Keep the login redirect check in sync.
-const ZEITOPS_ENROLLMENT_TTL = 7200;
+if (!defined('ZEITOPS_ENROLLMENT_TTL')) {
+    define('ZEITOPS_ENROLLMENT_TTL', 7200);
+}
 use Symfony\Component\Process\Process;
 use phpseclib3\Net\SSH2;
 use phpseclib3\Crypt\PublicKeyLoader;
