@@ -29,6 +29,14 @@ Route::post('/contact', [ContactController::class, 'send'])
     ->middleware('throttle:5,1')
     ->name('frontend.contact.send');
 
+// About Us
+Route::view('/about', 'frontend.about')
+    ->name('frontend.about');
+
+// Frequently Asked Questions
+Route::view('/faq', 'frontend.faq')
+    ->name('frontend.faq');
+
 Route::get('/nl', function () {
     return view('frontend.dutch');
 });

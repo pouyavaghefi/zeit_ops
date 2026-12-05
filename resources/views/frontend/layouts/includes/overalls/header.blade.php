@@ -9,21 +9,55 @@
         <div id="primary-menu">
             <div class="rs-menu"><i class="fa fa-align-justify"></i></div>
             <ul id="main-menu">
-                <li>
-                    <a href="/contact"><div><i class="fa fa-envelope"></i> Contact</div></a>
+
+                <li class="{{ request()->routeIs('frontend.contact') ? 'current' : '' }}">
+                    <a href="{{ route('frontend.contact') }}">
+                        <div>
+                            <i class="fa fa-envelope"></i> Contact
+                        </div>
+                    </a>
                 </li>
-                <li>
-                    <a href="/about"><div><i class="fa fa-info-circle"></i> About Us</div></a>
+
+                <li class="{{ request()->routeIs('frontend.about') ? 'current' : '' }}">
+                    <a href="{{ route('frontend.about') }}">
+                        <div>
+                            <i class="fa fa-info-circle"></i> About Us
+                        </div>
+                    </a>
                 </li>
-                <li>
-                    <a href="/faq"><div><i class="fa fa-question-circle"></i> FAQ</div></a>
+
+                <li class="{{ request()->routeIs('frontend.faq') ? 'current' : '' }}">
+                    <a href="{{ route('frontend.faq') }}">
+                        <div>
+                            <i class="fa fa-question-circle"></i> FAQ
+                        </div>
+                    </a>
                 </li>
-                <li>
-                    <a href="/blog"><div><i class="fa fa-pencil-square-o"></i> Blog</div></a>
+
+                <li class="{{ request()->routeIs('frontend.demo') ? 'current' : '' }}">
+                    <a href="{{ route('frontend.demo') }}">
+                        <div>
+                            <i class="fa fa-desktop"></i> Demo
+                        </div>
+                    </a>
                 </li>
-                <li class="current">
-                    <a href="/"><div><i class="fa fa-home"></i> Homepage</div></a>
+
+                <li class="{{ request()->is('blog', 'blog/*') ? 'current' : '' }}">
+                    <a href="{{ url('/blog') }}">
+                        <div>
+                            <i class="fa fa-pencil-square-o"></i> Blog
+                        </div>
+                    </a>
                 </li>
+
+                <li class="{{ request()->is('/') ? 'current' : '' }}">
+                    <a href="{{ url('/') }}">
+                        <div>
+                            <i class="fa fa-home"></i> Homepage
+                        </div>
+                    </a>
+                </li>
+
             </ul>
         </div>
     </div>
