@@ -3,6 +3,7 @@
 use Illuminate\Support\Facades\Route;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
+use App\Http\Controllers\Frontend\ContactController;
 
 // Shared enrollment lifetime (2 hours). Keep the login redirect check in sync.
 const ZEITOPS_ENROLLMENT_TTL = 7200;
@@ -16,6 +17,17 @@ require __DIR__.'/app.php';
 Route::get('/', function () {
     return view('frontend.index');
 });
+
+Route::get('/demo', function () {
+    return view('frontend.demo');
+})->name('frontend.demo');
+
+Route::get('/contact', [ContactController::class, 'index'])
+    ->name('frontend.contact');
+
+Route::post('/contact', [ContactController::class, 'send'])
+    ->middleware('throttle:5,1')
+    ->name('frontend.contact.send');
 
 Route::get('/nl', function () {
     return view('frontend.dutch');

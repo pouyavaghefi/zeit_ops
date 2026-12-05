@@ -207,10 +207,9 @@
         <div id="top-social">
             <ul>
                 <li class="ts-youtube"><a href="#"><div class="ts-icon"></div><div class="ts-text">YouTube</div></a></li>
-                <li class="ts-facebook"><a href="#"><div class="ts-icon"></div><div class="ts-text">Facebook</div></a></li>
                 <li class="ts-rss"><a href="#"><div class="ts-icon"></div><div class="ts-text">RSS</div></a></li>
-                <li class="ts-phone"><a href="tel:+9134336129"><div class="ts-icon"></div><div class="ts-text" style="color:white !important">+98-912-834-7349 (Telegram)</div></a></li>
-                <li class="ts-mail"><a href="mailto:info@pouyait.com"><div class="ts-icon"></div><div class="ts-text">info@hackalone.org</div></a></li>
+                <li class="ts-phone"><a href="tel:+31617514298"><div class="ts-icon"></div><div class="ts-text" style="color:white !important">+31 6 51327368</div></a></li>
+                <li class="ts-mail"><a href="mailto:info@pouyait.com"><div class="ts-icon"></div><div class="ts-text">info@zeitops.nl</div></a></li>
             </ul>
         </div>
     </div>

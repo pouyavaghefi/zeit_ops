@@ -11,9 +11,17 @@
                         Build Smart. Deploy Faster. Scale Anywhere.
                     </small>
                 </h2>
-                <a href="/register" class="simple-button"><i class="fa fa-user"></i>Get Started</a>
-                <a href="#pricing-signup" data-scrollto="#pricing-signup" class="simple-button"><i class="fa fa-tasks"></i>See Demo</a>
-                <a href="#home-portfolio-list" data-scrollto="#home-portfolio-list" class="simple-button"><i class="fa fa-briefcase"></i>See Portfolio</a>
+                <a href="{{ url('/register') }}" class="simple-button">
+                    <i class="fa fa-user"></i> Get Started
+                </a>
+
+                <a href="{{ route('frontend.demo') }}" class="simple-button">
+                    <i class="fa fa-tasks"></i> See Demo
+                </a>
+
+                <a href="{{ route('frontend.demo') }}#portfolio" class="simple-button">
+                    <i class="fa fa-briefcase"></i> See Portfolio
+                </a>
             </div>
 
             <div class="dotted-divider"></div>

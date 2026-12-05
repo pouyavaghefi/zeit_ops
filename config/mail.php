@@ -35,6 +35,10 @@ return [
     |
     */
 
+    'resend' => [
+        'transport' => 'resend',
+    ],
+
     'mailers' => [
 
         'smtp' => [
