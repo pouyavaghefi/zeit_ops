@@ -668,15 +668,15 @@
                 'color' => '#047857',
                 'color_end' => '#34d399',
             ],
-            [
-                'name' => 'DutchDaily',
-                'domain' => 'dutchdaily.site',
-                'category' => 'EdTech',
-                'description' => 'An interactive Dutch learning platform with vocabulary, grammar, exercises and daily language practice.',
-                'icon' => 'fa-graduation-cap',
-                'color' => '#be123c',
-                'color_end' => '#fb923c',
-            ],
+//            [
+//                'name' => 'DutchDaily',
+//                'domain' => 'dutchdaily.site',
+//                'category' => 'EdTech',
+//                'description' => 'An interactive Dutch learning platform with vocabulary, grammar, exercises and daily language practice.',
+//                'icon' => 'fa-graduation-cap',
+//                'color' => '#be123c',
+//                'color_end' => '#fb923c',
+//            ],
         ];
 
         $steps = [

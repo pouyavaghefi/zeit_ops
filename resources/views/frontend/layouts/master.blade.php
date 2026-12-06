@@ -21,6 +21,7 @@
 
     @include('frontend.layouts.includes.overalls.header')
 
+    @include('frontend.layouts.includes.gadgets.slider')
 
     @yield('pageWrapper')
 
