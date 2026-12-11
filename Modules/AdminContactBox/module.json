@@ -1,0 +1,11 @@
+{
+    "name": "AdminContactBox",
+    "alias": "admincontactbox",
+    "description": "",
+    "keywords": [],
+    "priority": 0,
+    "providers": [
+        "Modules\\AdminContactBox\\Providers\\AdminContactBoxServiceProvider"
+    ],
+    "files": []
+}

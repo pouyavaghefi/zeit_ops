@@ -1,0 +1,11 @@
+{
+    "name": "AdminCRM",
+    "alias": "admincrm",
+    "description": "",
+    "keywords": [],
+    "priority": 0,
+    "providers": [
+        "Modules\\AdminCRM\\Providers\\AdminCRMServiceProvider"
+    ],
+    "files": []
+}

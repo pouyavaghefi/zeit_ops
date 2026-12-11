@@ -1,0 +1,11 @@
+{
+    "name": "AdminCore",
+    "alias": "admincore",
+    "description": "",
+    "keywords": [],
+    "priority": 0,
+    "providers": [
+        "Modules\\AdminCore\\Providers\\AdminCoreServiceProvider"
+    ],
+    "files": []
+}

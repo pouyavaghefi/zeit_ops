@@ -1,0 +1,11 @@
+{
+    "name": "AdminContactInfo",
+    "alias": "admincontactinfo",
+    "description": "",
+    "keywords": [],
+    "priority": 0,
+    "providers": [
+        "Modules\\AdminContactInfo\\Providers\\AdminContactInfoServiceProvider"
+    ],
+    "files": []
+}

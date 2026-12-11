@@ -1,0 +1,30 @@
+{
+    "name": "nwidart/admincrm",
+    "description": "",
+    "authors": [
+        {
+            "name": "Nicolas Widart",
+            "email": "n.widart@gmail.com"
+        }
+    ],
+    "extra": {
+        "laravel": {
+            "providers": [],
+            "aliases": {
+
+            }
+        }
+    },
+    "autoload": {
+        "psr-4": {
+            "Modules\\AdminCRM\\": "app/",
+            "Modules\\AdminCRM\\Database\\Factories\\": "database/factories/",
+            "Modules\\AdminCRM\\Database\\Seeders\\": "database/seeders/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "Modules\\AdminCRM\\Tests\\": "tests/"
+        }
+    }
+}

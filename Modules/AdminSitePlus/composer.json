@@ -1,0 +1,30 @@
+{
+    "name": "nwidart/adminsiteplus",
+    "description": "",
+    "authors": [
+        {
+            "name": "Nicolas Widart",
+            "email": "n.widart@gmail.com"
+        }
+    ],
+    "extra": {
+        "laravel": {
+            "providers": [],
+            "aliases": {
+
+            }
+        }
+    },
+    "autoload": {
+        "psr-4": {
+            "Modules\\AdminSitePlus\\": "app/",
+            "Modules\\AdminSitePlus\\Database\\Factories\\": "database/factories/",
+            "Modules\\AdminSitePlus\\Database\\Seeders\\": "database/seeders/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "Modules\\AdminSitePlus\\Tests\\": "tests/"
+        }
+    }
+}

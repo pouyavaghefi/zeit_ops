@@ -1,0 +1,30 @@
+{
+    "name": "nwidart/adminforum",
+    "description": "",
+    "authors": [
+        {
+            "name": "Nicolas Widart",
+            "email": "n.widart@gmail.com"
+        }
+    ],
+    "extra": {
+        "laravel": {
+            "providers": [],
+            "aliases": {
+
+            }
+        }
+    },
+    "autoload": {
+        "psr-4": {
+            "Modules\\AdminForum\\": "app/",
+            "Modules\\AdminForum\\Database\\Factories\\": "database/factories/",
+            "Modules\\AdminForum\\Database\\Seeders\\": "database/seeders/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "Modules\\AdminForum\\Tests\\": "tests/"
+        }
+    }
+}

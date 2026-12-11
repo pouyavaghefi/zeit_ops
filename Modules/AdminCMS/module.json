@@ -1,0 +1,11 @@
+{
+    "name": "AdminCMS",
+    "alias": "admincms",
+    "description": "",
+    "keywords": [],
+    "priority": 0,
+    "providers": [
+        "Modules\\AdminCMS\\Providers\\AdminCMSServiceProvider"
+    ],
+    "files": []
+}

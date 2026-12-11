@@ -11,7 +11,11 @@
 
     $addServerActive = request()->is('panel/servers/add');
 
-    $websitesActive = request()->is('panel/websites*');
+    $websitesActive = request()->is('panel/websites*', 'panel/dns*', 'panel/uptime*');
+
+    $sitePlusActive = request()->is('panel/siteplus', 'panel/siteplus/*');
+    $agentActive = request()->is('panel/agent', 'panel/agent/*');
+    $botRiderActive = request()->is('panel/botrider', 'panel/botrider/*');
 
     $deploymentsActive = request()->is('panel/deployments*');
 
@@ -32,6 +36,20 @@
 
     $documentationActive = request()->is('panel/documentation*');
 @endphp
+
+<style>
+    #sidebar .sidebar-menu .zo-sidebar-section {
+        padding: 14px 18px 6px;
+        font-size: 10px;
+        font-weight: 700;
+        letter-spacing: 1.15px;
+        opacity: .65;
+        pointer-events: none;
+    }
+    #sidebar .zo-product--siteplus > a > i { color: #62a8ff; }
+    #sidebar .zo-product--agent > a > i { color: #4ade80; }
+    #sidebar .zo-product--botrider > a > i { color: #c4a0ff; }
+</style>
 
 <nav id="sidebar">
 
@@ -72,6 +90,8 @@
                     <span class="menu-text">Dashboard</span>
                 </a>
             </li>
+
+            <li class="zo-sidebar-section" aria-hidden="true">CORE PLATFORM</li>
 
             {{-- =====================================
                  INFRASTRUCTURE
@@ -325,6 +345,177 @@
 
                 </ul>
             </li>
+
+            <li class="zo-sidebar-section" aria-hidden="true">ZEITOPS PRODUCTS</li>
+
+            <li class="menu-item has-submenu zo-product zo-product--siteplus {{ $sitePlusActive ? 'submenu-open' : '' }}">
+                <a href="#" aria-expanded="{{ $sitePlusActive ? 'true' : 'false' }}">
+                    <i class="fas fa-layer-group"></i>
+                    <span class="menu-text">SitePlus</span>
+                </a>
+                <ul class="submenu" @if(!$sitePlusActive) hidden @endif>
+                    <li>
+                        <a href="{{ url('/panel/siteplus') }}"
+                           class="{{ request()->is('panel/siteplus') ? 'active' : '' }}"
+                           @if(request()->is('panel/siteplus')) aria-current="page" @endif>
+                            <i class="fas fa-tachometer-alt"></i> Overview
+                        </a>
+                    </li>
+                    <li>
+                        <a href="{{ url('/panel/siteplus/create') }}"
+                           class="{{ request()->is('panel/siteplus/create') ? 'active' : '' }}"
+                           @if(request()->is('panel/siteplus/create')) aria-current="page" @endif>
+                            <i class="fas fa-plus-circle"></i> Create Website
+                        </a>
+                    </li>
+                    <li>
+                        <a href="{{ url('/panel/siteplus/projects') }}"
+                           class="{{ request()->is('panel/siteplus/projects') ? 'active' : '' }}"
+                           @if(request()->is('panel/siteplus/projects')) aria-current="page" @endif>
+                            <i class="fas fa-folder-open"></i> My Projects
+                        </a>
+                    </li>
+                    <li>
+                        <a href="{{ url('/panel/siteplus/templates') }}"
+                           class="{{ request()->is('panel/siteplus/templates') ? 'active' : '' }}"
+                           @if(request()->is('panel/siteplus/templates')) aria-current="page" @endif>
+                            <i class="fas fa-th-large"></i> Templates
+                        </a>
+                    </li>
+                    <li>
+                        <a href="{{ url('/panel/siteplus/builder') }}"
+                           class="{{ request()->is('panel/siteplus/builder') ? 'active' : '' }}"
+                           @if(request()->is('panel/siteplus/builder')) aria-current="page" @endif>
+                            <i class="fas fa-edit"></i> Visual Builder
+                        </a>
+                    </li>
+                    <li>
+                        <a href="{{ url('/panel/siteplus/publishing') }}"
+                           class="{{ request()->is('panel/siteplus/publishing') ? 'active' : '' }}"
+                           @if(request()->is('panel/siteplus/publishing')) aria-current="page" @endif>
+                            <i class="fas fa-cloud-upload-alt"></i> Publishing
+                        </a>
+                    </li>
+                </ul>
+            </li>
+
+            <li class="menu-item has-submenu zo-product zo-product--agent {{ $agentActive ? 'submenu-open' : '' }}">
+                <a href="#" aria-expanded="{{ $agentActive ? 'true' : 'false' }}">
+                    <i class="fas fa-microchip"></i>
+                    <span class="menu-text">ZeitOps Agent (Nexus)</span>
+                </a>
+                <ul class="submenu" @if(!$agentActive) hidden @endif>
+                    <li>
+                        <a href="{{ url('/panel/agent') }}"
+                           class="{{ request()->is('panel/agent') ? 'active' : '' }}"
+                           @if(request()->is('panel/agent')) aria-current="page" @endif>
+                            <i class="fas fa-tachometer-alt"></i> Agent Dashboard
+                        </a>
+                    </li>
+                    <li>
+                        <a href="{{ url('/panel/agent/install') }}"
+                           class="{{ request()->is('panel/agent/install') ? 'active' : '' }}"
+                           @if(request()->is('panel/agent/install')) aria-current="page" @endif>
+                            <i class="fas fa-download"></i> Install Agent
+                        </a>
+                    </li>
+                    <li>
+                        <a href="{{ url('/panel/agent/connected') }}"
+                           class="{{ request()->is('panel/agent/connected') ? 'active' : '' }}"
+                           @if(request()->is('panel/agent/connected')) aria-current="page" @endif>
+                            <i class="fas fa-server"></i> Connected Agents
+                        </a>
+                    </li>
+                    <li>
+                        <a href="{{ url('/panel/agent/monitoring') }}"
+                           class="{{ request()->is('panel/agent/monitoring') ? 'active' : '' }}"
+                           @if(request()->is('panel/agent/monitoring')) aria-current="page" @endif>
+                            <i class="fas fa-chart-line"></i> Live Monitoring
+                        </a>
+                    </li>
+                    <li>
+                        <a href="{{ url('/panel/agent/health') }}"
+                           class="{{ request()->is('panel/agent/health') ? 'active' : '' }}"
+                           @if(request()->is('panel/agent/health')) aria-current="page" @endif>
+                            <i class="fas fa-heartbeat"></i> Infrastructure Health
+                        </a>
+                    </li>
+                    <li>
+                        <a href="{{ url('/panel/agent/logs') }}"
+                           class="{{ request()->is('panel/agent/logs') ? 'active' : '' }}"
+                           @if(request()->is('panel/agent/logs')) aria-current="page" @endif>
+                            <i class="fas fa-file-alt"></i> Agent Logs
+                        </a>
+                    </li>
+                    <li>
+                        <a href="{{ url('/panel/agent/settings') }}"
+                           class="{{ request()->is('panel/agent/settings') ? 'active' : '' }}"
+                           @if(request()->is('panel/agent/settings')) aria-current="page" @endif>
+                            <i class="fas fa-cog"></i> Settings
+                        </a>
+                    </li>
+                </ul>
+            </li>
+
+            <li class="menu-item has-submenu zo-product zo-product--botrider {{ $botRiderActive ? 'submenu-open' : '' }}">
+                <a href="#" aria-expanded="{{ $botRiderActive ? 'true' : 'false' }}">
+                    <i class="fas fa-robot"></i>
+                    <span class="menu-text">BotRider</span>
+                </a>
+                <ul class="submenu" @if(!$botRiderActive) hidden @endif>
+                    <li>
+                        <a href="{{ url('/panel/botrider') }}"
+                           class="{{ request()->is('panel/botrider') ? 'active' : '' }}"
+                           @if(request()->is('panel/botrider')) aria-current="page" @endif>
+                            <i class="fas fa-tachometer-alt"></i> Overview
+                        </a>
+                    </li>
+                    <li>
+                        <a href="{{ url('/panel/botrider/create') }}"
+                           class="{{ request()->is('panel/botrider/create') ? 'active' : '' }}"
+                           @if(request()->is('panel/botrider/create')) aria-current="page" @endif>
+                            <i class="fas fa-plus-circle"></i> Create Chatbot
+                        </a>
+                    </li>
+                    <li>
+                        <a href="{{ url('/panel/botrider/chatbots') }}"
+                           class="{{ request()->is('panel/botrider/chatbots') ? 'active' : '' }}"
+                           @if(request()->is('panel/botrider/chatbots')) aria-current="page" @endif>
+                            <i class="fas fa-comments"></i> My Chatbots
+                        </a>
+                    </li>
+                    <li>
+                        <a href="{{ url('/panel/botrider/knowledge') }}"
+                           class="{{ request()->is('panel/botrider/knowledge') ? 'active' : '' }}"
+                           @if(request()->is('panel/botrider/knowledge')) aria-current="page" @endif>
+                            <i class="fas fa-book"></i> Knowledge Base
+                        </a>
+                    </li>
+                    <li>
+                        <a href="{{ url('/panel/botrider/training') }}"
+                           class="{{ request()->is('panel/botrider/training') ? 'active' : '' }}"
+                           @if(request()->is('panel/botrider/training')) aria-current="page" @endif>
+                            <i class="fas fa-brain"></i> Train Your Bot
+                        </a>
+                    </li>
+                    <li>
+                        <a href="{{ url('/panel/botrider/conversations') }}"
+                           class="{{ request()->is('panel/botrider/conversations') ? 'active' : '' }}"
+                           @if(request()->is('panel/botrider/conversations')) aria-current="page" @endif>
+                            <i class="fas fa-comment-dots"></i> Conversations
+                        </a>
+                    </li>
+                    <li>
+                        <a href="{{ url('/panel/botrider/integrations') }}"
+                           class="{{ request()->is('panel/botrider/integrations') ? 'active' : '' }}"
+                           @if(request()->is('panel/botrider/integrations')) aria-current="page" @endif>
+                            <i class="fas fa-plug"></i> Integrations
+                        </a>
+                    </li>
+                </ul>
+            </li>
+
+            <li class="zo-sidebar-section" aria-hidden="true">MANAGEMENT</li>
 
             {{-- =====================================
                  BILLING & USAGE

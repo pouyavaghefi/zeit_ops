@@ -1,0 +1,11 @@
+{
+    "name": "AdminBotRider",
+    "alias": "adminbotrider",
+    "description": "",
+    "keywords": [],
+    "priority": 0,
+    "providers": [
+        "Modules\\AdminBotRider\\Providers\\AdminBotRiderServiceProvider"
+    ],
+    "files": []
+}

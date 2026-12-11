@@ -1,0 +1,11 @@
+{
+    "name": "AdminProducts",
+    "alias": "adminproducts",
+    "description": "",
+    "keywords": [],
+    "priority": 0,
+    "providers": [
+        "Modules\\AdminProducts\\Providers\\AdminProductsServiceProvider"
+    ],
+    "files": []
+}

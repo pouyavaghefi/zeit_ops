@@ -1,0 +1,18 @@
+{
+    "AdminAuth": true,
+    "AdminCore": true,
+    "AdminDashboard": true,
+    "AdminCMS": true,
+    "AdminCRM": true,
+    "AdminForum": true,
+    "AdminUsers": true,
+    "AdminPayments": true,
+    "AdminProducts": true,
+    "AdminBotRider": true,
+    "AdminSitePlus": true,
+    "AdminNexus": true,
+    "AdminSettings": true,
+    "AdminContactBox": true,
+    "AdminContactInfo": true,
+    "AdminManagers": true
+}

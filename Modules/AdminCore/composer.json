@@ -1,0 +1,30 @@
+{
+    "name": "nwidart/admincore",
+    "description": "",
+    "authors": [
+        {
+            "name": "Nicolas Widart",
+            "email": "n.widart@gmail.com"
+        }
+    ],
+    "extra": {
+        "laravel": {
+            "providers": [],
+            "aliases": {
+
+            }
+        }
+    },
+    "autoload": {
+        "psr-4": {
+            "Modules\\AdminCore\\": "app/",
+            "Modules\\AdminCore\\Database\\Factories\\": "database/factories/",
+            "Modules\\AdminCore\\Database\\Seeders\\": "database/seeders/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "Modules\\AdminCore\\Tests\\": "tests/"
+        }
+    }
+}

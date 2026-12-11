@@ -1,0 +1,11 @@
+{
+    "name": "AdminManagers",
+    "alias": "adminmanagers",
+    "description": "",
+    "keywords": [],
+    "priority": 0,
+    "providers": [
+        "Modules\\AdminManagers\\Providers\\AdminManagersServiceProvider"
+    ],
+    "files": []
+}

@@ -4,6 +4,7 @@ use Illuminate\Support\Facades\Route;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 use App\Http\Controllers\Frontend\ContactController;
+use Modules\AdminDashboard\Http\Middleware\TrackWebsiteVisit;
 
 // Shared enrollment lifetime (2 hours). Keep the login redirect check in sync.
 if (!defined('ZEITOPS_ENROLLMENT_TTL')) {
@@ -16,36 +17,40 @@ use phpseclib3\Crypt\PublicKeyLoader;
 require __DIR__.'/auth.php';
 require __DIR__.'/app.php';
 
-Route::get('/', function () {
-    return view('frontend.index');
-});
+Route::middleware([TrackWebsiteVisit::class])
+    ->group(function () {
 
-Route::get('/demo', function () {
-    return view('frontend.demo');
-})->name('frontend.demo');
+        Route::get('/', function () {
+            return view('frontend.index');
+        });
 
-Route::get('/contact', [ContactController::class, 'index'])
-    ->name('frontend.contact');
+        Route::get('/demo', function () {
+            return view('frontend.demo');
+        })->name('frontend.demo');
 
-Route::post('/contact', [ContactController::class, 'send'])
-    ->middleware('throttle:5,1')
-    ->name('frontend.contact.send');
+        Route::get('/contact', [ContactController::class, 'index'])
+            ->name('frontend.contact');
 
-// About Us
-Route::view('/about', 'frontend.about')
-    ->name('frontend.about');
+        Route::post('/contact', [ContactController::class, 'send'])
+            ->middleware('throttle:5,1')
+            ->name('frontend.contact.send');
 
-// Frequently Asked Questions
-Route::view('/faq', 'frontend.faq')
-    ->name('frontend.faq');
+        Route::view('/about', 'frontend.about')
+            ->name('frontend.about');
 
-Route::get('/nl', function () {
-    return view('frontend.dutch');
-});
+        Route::view('/faq', 'frontend.faq')
+            ->name('frontend.faq');
 
-Route::get('/de', function () {
-    return view('frontend.de');
-});
+        Route::get('/nl', function () {
+            return view('frontend.dutch');
+        });
+
+        Route::get('/de', function () {
+            return view('frontend.de');
+        });
+
+    });
+
 
 // Show new server form
 Route::get('/servers/new', function () {
@@ -747,3 +752,4 @@ Route::post('/servers/enroll/{serverId}/verify-host', function (
 
 })->middleware(['auth', 'throttle:5,1'])
     ->name('servers.verify-host');
+

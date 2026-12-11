@@ -1,0 +1,11 @@
+{
+    "name": "AdminForum",
+    "alias": "adminforum",
+    "description": "",
+    "keywords": [],
+    "priority": 0,
+    "providers": [
+        "Modules\\AdminForum\\Providers\\AdminForumServiceProvider"
+    ],
+    "files": []
+}

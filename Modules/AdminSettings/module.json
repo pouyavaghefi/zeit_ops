@@ -1,0 +1,11 @@
+{
+    "name": "AdminSettings",
+    "alias": "adminsettings",
+    "description": "",
+    "keywords": [],
+    "priority": 0,
+    "providers": [
+        "Modules\\AdminSettings\\Providers\\AdminSettingsServiceProvider"
+    ],
+    "files": []
+}

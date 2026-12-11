@@ -1,0 +1,11 @@
+{
+    "name": "AdminNexus",
+    "alias": "adminnexus",
+    "description": "",
+    "keywords": [],
+    "priority": 0,
+    "providers": [
+        "Modules\\AdminNexus\\Providers\\AdminNexusServiceProvider"
+    ],
+    "files": []
+}

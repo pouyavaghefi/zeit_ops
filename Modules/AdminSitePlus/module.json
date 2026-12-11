@@ -1,0 +1,11 @@
+{
+    "name": "AdminSitePlus",
+    "alias": "adminsiteplus",
+    "description": "",
+    "keywords": [],
+    "priority": 0,
+    "providers": [
+        "Modules\\AdminSitePlus\\Providers\\AdminSitePlusServiceProvider"
+    ],
+    "files": []
+}

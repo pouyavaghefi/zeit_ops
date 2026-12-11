@@ -1,0 +1,30 @@
+{
+    "name": "nwidart/admincontactbox",
+    "description": "",
+    "authors": [
+        {
+            "name": "Nicolas Widart",
+            "email": "n.widart@gmail.com"
+        }
+    ],
+    "extra": {
+        "laravel": {
+            "providers": [],
+            "aliases": {
+
+            }
+        }
+    },
+    "autoload": {
+        "psr-4": {
+            "Modules\\AdminContactBox\\": "app/",
+            "Modules\\AdminContactBox\\Database\\Factories\\": "database/factories/",
+            "Modules\\AdminContactBox\\Database\\Seeders\\": "database/seeders/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "Modules\\AdminContactBox\\Tests\\": "tests/"
+        }
+    }
+}

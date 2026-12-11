@@ -729,6 +729,109 @@ JSON
 @endphp
 
 <style>
+    /* =========================================
+   ZeitOps Pricing — Particle Background
+========================================= */
+
+    .zp {
+        position: relative;
+        background: transparent !important;
+    }
+
+    /* Pricing introduction */
+
+    .zp .zp-intro {
+        position: relative;
+        background: transparent;
+    }
+
+    .zp .zp-products {
+        background: transparent;
+    }
+
+    .zp .zp-product {
+        background: rgba(255, 255, 255, 0.85);
+        backdrop-filter: blur(6px);
+    }
+
+    /* Glass-style pricing cards */
+
+    .zp .zp-card {
+        background: rgba(255, 255, 255, 0.88);
+        backdrop-filter: blur(10px);
+        -webkit-backdrop-filter: blur(10px);
+
+        border: 1px solid rgba(219, 229, 242, 0.9);
+
+        box-shadow:
+            0 8px 32px rgba(19, 35, 63, 0.06),
+            inset 0 1px 0 rgba(255, 255, 255, 0.9);
+
+        transition:
+            transform 0.3s ease,
+            box-shadow 0.3s ease,
+            border-color 0.3s ease;
+    }
+
+    /* Card hover */
+
+    .zp .zp-card:hover {
+        transform: translateY(-7px);
+        border-color: rgba(18, 98, 235, 0.45);
+        box-shadow: 0 16px 45px rgba(18, 98, 235, 0.12);
+    }
+
+    /* Growth plan */
+
+    .zp .zp-card.zp-popular {
+        border: 2px solid #1262eb;
+
+        background: linear-gradient(
+            160deg,
+            rgba(232, 242, 255, 0.93),
+            rgba(255, 255, 255, 0.88)
+        );
+
+        box-shadow: 0 10px 40px rgba(18, 98, 235, 0.09);
+    }
+
+    /* Feature comparison */
+
+    .zp .zp-compare {
+        background: rgba(255, 255, 255, 0.94);
+        backdrop-filter: blur(12px);
+        -webkit-backdrop-filter: blur(12px);
+    }
+
+    /* Highlighted comparison column */
+
+    .zp th:nth-child(3),
+    .zp td:nth-child(3) {
+        background: rgba(235, 243, 255, 0.8);
+    }
+
+    /* Call-to-action buttons */
+
+    .zp .zp-btn {
+        background: rgba(255, 255, 255, 0.95);
+    }
+
+    .zp .zp-popular .zp-btn,
+    .zp .zp-btn:hover {
+        background: #1262eb;
+    }
+
+    /* Accessibility */
+
+    @media (prefers-reduced-motion: reduce) {
+        .zp .zp-card {
+            transition: none;
+        }
+
+        .zp .zp-card:hover {
+            transform: none;
+        }
+    }
     .zp{--blue:#1262eb;--ink:#13233f;--muted:#64748b;--line:#dbe5f2;color:var(--ink);padding:36px 0;font-family:inherit}.zp *{box-sizing:border-box}.zp h2,.zp h3,.zp p{margin:0}.zp .zp-intro{text-align:center;margin:0 auto 34px;max-width:740px}.zp .zp-kicker{font-size:12px;letter-spacing:2px;text-transform:uppercase;font-weight:800;color:var(--blue)}.zp .zp-intro h2{font-size:clamp(26px,4vw,38px);line-height:1.2;color:var(--ink);margin:12px 0}.zp .zp-intro p{color:var(--muted);font-size:16px;line-height:1.7}.zp .zp-products{display:flex;justify-content:center;flex-wrap:wrap;gap:12px;margin:20px 0}.zp .zp-product{padding:8px 14px;border:1px solid var(--line);border-radius:24px;font-weight:700;background:#fff}.zp .zp-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;align-items:stretch}.zp .zp-card{position:relative;display:flex;flex-direction:column;gap:16px;padding:27px 22px;background:#fff;border:1px solid var(--line);border-radius:18px;box-shadow:0 6px 24px #163c7010;transition:transform .2s,box-shadow .2s}.zp .zp-card:hover{transform:translateY(-5px);box-shadow:0 16px 35px #163c7020}.zp .zp-card.zp-popular{border:2px solid var(--blue);background:linear-gradient(180deg,#edf5ff 0%,#fff 42%)}.zp .zp-tag{font-size:11px;font-weight:800;letter-spacing:1px;color:#fff;background:var(--blue);border-radius:20px;padding:5px 12px;align-self:flex-start}.zp .zp-tag-space{height:26px}.zp .zp-card h3{font-size:23px;color:var(--ink);font-weight:800}.zp .zp-sub{font-size:14px;color:var(--muted);min-height:44px}.zp .zp-price{font-size:42px;font-weight:800;letter-spacing:-2px;line-height:1.2}.zp .zp-price small{font-size:14px;font-weight:400;letter-spacing:0;color:var(--muted)}.zp .zp-desc{font-size:14px;line-height:1.6;color:var(--muted);min-height:48px}.zp .zp-btn{display:block;text-align:center;padding:13px 15px;border:1px solid var(--blue);border-radius:9px;color:var(--blue)!important;text-decoration:none!important;font-weight:800;background:#fff;transition:background .2s,color .2s}.zp .zp-popular .zp-btn,.zp .zp-btn:hover{color:#fff!important;background:var(--blue)}.zp .zp-summary{list-style:none;padding:17px 0 0;margin:0;border-top:1px solid var(--line);display:grid;gap:11px}.zp .zp-summary li{font-size:14px;line-height:1.5;color:var(--ink)}.zp .zp-check{color:#07865d;font-weight:800}.zp .zp-no{color:#94a3b8}.zp .zp-compare{margin-top:42px;border:1px solid var(--line);border-radius:18px;background:#fff;padding:22px;box-shadow:0 6px 24px #163c700b}.zp .zp-compare h3{text-align:center;font-size:26px;color:var(--ink)}.zp .zp-tabs{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin:24px 0}.zp button{font-family:inherit;cursor:pointer}.zp .zp-tab,.zp .zp-more{background:#f1f5fb;border:1px solid var(--line);border-radius:9px;padding:11px 15px;color:var(--ink);font-size:14px;font-weight:700}.zp .zp-tab[aria-pressed=true]{background:var(--blue);border-color:var(--blue);color:white}.zp .zp-scroll{overflow-x:auto}.zp table{width:100%;min-width:540px;border-collapse:collapse;table-layout:fixed;margin:0}.zp th,.zp td{padding:13px 9px;border-bottom:1px solid #e8eef6;text-align:center;font-size:13px;overflow-wrap:anywhere;vertical-align:middle}.zp th:first-child,.zp td:first-child{text-align:left;width:37%}.zp th:nth-child(3),.zp td:nth-child(3){background:#f1f6ff}.zp th{color:var(--ink);font-weight:800}.zp .zp-panel h4{font-size:18px;margin:8px 0;color:var(--ink)}.zp .zp-controls{display:flex;justify-content:center;margin:20px 0 0}.zp [hidden]{display:none!important}.zp .zp-note{font-size:12px;color:var(--muted);line-height:1.7;text-align:center;margin:24px auto 0;max-width:760px}.zp a:focus-visible,.zp button:focus-visible{outline:3px solid #65a6ff;outline-offset:3px}@media(max-width:850px){.zp .zp-grid{grid-template-columns:1fr}.zp .zp-sub,.zp .zp-desc{min-height:0}.zp .zp-tag-space{display:none}.zp .zp-card{padding:22px}.zp .zp-compare{padding:14px}}@media(prefers-reduced-motion:reduce){.zp *{transition:none!important}.zp .zp-card:hover{transform:none}}
 </style>
 <section class="zp" data-zp>
